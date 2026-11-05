@@ -374,42 +374,17 @@ void main() {
     expect(item.rejections, contains('glued_word'));
   });
 
-  test('real pilot 2 joins are repaired and no longer silently accepted', () {
+  test('real pilot 2 joins are fixed when deterministic and rejected when generic', () {
     const repairs = {
-      'navigaentro': 'naviga entro',
       'dall’altezzadelle': 'dall’altezza delle',
-      'dueimbarcazioni': 'due imbarcazioni',
       'anchedall’altezza': 'anche dall’altezza',
-      'bendistante': 'ben distante',
-      'Pensaal': 'Pensa al',
-      'lacilindrata': 'la cilindrata',
       'cilindrataè': 'cilindrata è',
       'ai29': 'ai 29',
-      'lasciarelibero': 'lasciare libero',
-      'obbligatoriala': 'obbligatoria la',
       'migliadalla': 'miglia dalla',
-      'Questonon': 'Questo non',
-      'unacustodia': 'una custodia',
-      'propriaimbarcazione': 'propria imbarcazione',
       'di150': 'di 150',
-      'edi': 'e di',
-      'bisognodi': 'bisogno di',
-      'allacosta': 'alla costa',
-      'digalleggiamento': 'di galleggiamento',
-      'partedello': 'parte dello',
-      'attuazioneal': 'attuazione al',
-      'almenoun': 'almeno un',
       'guida,poi': 'guida, poi',
-      'frontefreddo': 'fronte freddo',
-      'spingeverso': 'spinge verso',
-      'epunta': 'e punta',
-      'Conil': 'Con il',
       'Perciò048°': 'Perciò 048°',
-      'lasigla': 'la sigla',
       'tragittoè': 'tragitto è',
-      'consumatie': 'consumati e',
-      'sitrova': 'si trova',
-      'hail': 'ha il',
       'interv allo': 'intervallo',
       'più di150': 'più di 150',
     };
@@ -429,6 +404,55 @@ void main() {
       );
       expect(report.acceptForReview, isTrue, reason: entry.key);
       expect(report.rejections, isEmpty, reason: entry.key);
+    }
+
+    const rejected = [
+      'navigaentro',
+      'dueimbarcazioni',
+      'bendistante',
+      'Pensaal',
+      'lacilindrata',
+      'lasciarelibero',
+      'obbligatoriala',
+      'Questonon',
+      'unacustodia',
+      'propriaimbarcazione',
+      'edi',
+      'bisognodi',
+      'allacosta',
+      'digalleggiamento',
+      'partedello',
+      'attuazioneal',
+      'almenoun',
+      'frontefreddo',
+      'spingeverso',
+      'epunta',
+      'Conil',
+      'lasigla',
+      'consumatie',
+      'sitrova',
+      'hail',
+      'pruadellaimbarcazione',
+    ];
+    for (final token in rejected) {
+      expect(normalizeTutorTypographyText(token), token, reason: token);
+      final report = validateTutorOutput(
+        TutorParsedOutput(
+          explanation: 'La regola ufficiale resta chiara: $token.',
+          simpleExplanation: 'In breve, conta la risposta ufficiale.',
+          memoryExample: 'Pensala come una boa.',
+          needsReview: false,
+          reviewReason: null,
+        ),
+        correctOption: 'A',
+      );
+      expect(report.acceptForReview, isFalse, reason: token);
+      expect(report.rejections, contains('glued_word'), reason: token);
+      expect(
+        report.rejectionDetails.map((detail) => detail.offendingTokenOrFragment),
+        contains(token),
+        reason: token,
+      );
     }
   });
 
@@ -469,16 +493,15 @@ void main() {
   });
 
   test('the final gate repairs a copyedit echo and rejects one it cannot', () async {
-    const clean = 'La barca naviga entro il porto con il vento.';
     final generated = validModelJson()
-      ..['explanation'] = clean.replaceAll('naviga entro', 'navigaentro')
+      ..['explanation'] = 'La cilindrataè resta nel calcolo ufficiale.'
       ..['simple_explanation'] = 'Il valore resta nell’interv allo utile.'
       ..['memory_example'] = 'Pensala come una boa.';
     final provider = ScriptedProvider(
       [generated],
       copyedits: [
         {
-          'explanation': clean.replaceAll('naviga entro', 'navigaentro'),
+          'explanation': 'La cilindrataè resta nel calcolo ufficiale.',
           'simple_explanation': 'Il valore resta nell’interv allo utile.',
           'memory_example': 'Pensala come una boa.',
           'changed': false,
@@ -507,12 +530,12 @@ void main() {
         );
     final item = summary.items.single;
     expect(item.outcome, 'review_required');
-    expect(item.explanation, contains('naviga entro'));
-    expect(item.explanation, isNot(contains('navigaentro')));
+    expect(item.explanation, contains('cilindrata è'));
+    expect(item.explanation, isNot(contains('cilindrataè')));
     expect(item.simpleExplanation, contains('intervallo'));
     expect(item.simpleExplanation, isNot(contains('interv allo')));
-    expect(store.inserts.single.explanation, contains('naviga entro'));
-    expect(provider.lastCopyedit?.explanation, contains('naviga entro'));
+    expect(store.inserts.single.explanation, contains('cilindrata è'));
+    expect(provider.lastCopyedit?.explanation, contains('cilindrata è'));
 
     final rejected = ScriptedProvider(
       [
@@ -555,6 +578,16 @@ void main() {
     expect(rejected.copyeditCalls, 1);
     expect(rejectedSummary.items.single.outcome, 'failed');
     expect(rejectedSummary.items.single.rejections, contains('glued_word'));
+    expect(
+      rejectedSummary.items.single.rejectionDetails.map(
+        (detail) => detail.offendingTokenOrFragment,
+      ),
+      contains('pruadellaimbarcazione'),
+    );
+    expect(
+      rejectedSummary.items.single.rejectedGeneratedText?['explanation'],
+      contains('pruadellaimbarcazione'),
+    );
   });
 
   test('semantic and technical copyedit guards stay in place', () {
@@ -644,4 +677,237 @@ void main() {
       expect(provider.lastCopyedit?.simpleExplanation, contains(', non'));
     },
   );
+
+  test('pilot 3 valid words stay whole and are accepted', () {
+    const words = [
+      'eventi',
+      'contenuto',
+      'correntine',
+      'sottomarino',
+      'digitale',
+      'indicatore',
+      'meteomarina',
+      'collega',
+      'infine',
+      'passacatena',
+      'fuoriuscita',
+      'allontanare',
+      'sopravvento',
+      'dettagliato',
+      'sottoscrizione',
+      'anabbagliante',
+      'mascone',
+      'giardinetto',
+      'anticavitazione',
+      'controvento',
+      'proravia',
+      'bolentini',
+      'cefalopodi',
+      'sottovento',
+    ];
+    for (final word in words) {
+      expect(normalizeTutorTypographyText(word), word, reason: word);
+      expect(
+        tutorNormalizationSplitsLexeme(
+          TutorNormalizationChange(
+            field: 'explanation',
+            rule: 'check',
+            originalFragment: word,
+            normalizedFragment: word,
+          ),
+        ),
+        isFalse,
+        reason: word,
+      );
+      final report = validateTutorOutput(
+        TutorParsedOutput(
+          explanation: 'La regola ufficiale usa $word nel testo.',
+          simpleExplanation: 'In breve, conta la risposta ufficiale.',
+          memoryExample: 'Pensala come una boa.',
+          needsReview: false,
+          reviewReason: null,
+        ),
+        correctOption: 'A',
+      );
+      expect(report.acceptForReview, isTrue, reason: word);
+      expect(report.rejections, isEmpty, reason: word);
+    }
+  });
+
+  test('valid multi-word nautical phrases stay separated', () {
+    const phrases = [
+      'opera morta',
+      'opera viva',
+      'fronte freddo',
+      'carta nautica',
+      'unità navale',
+      'polizia marittima',
+      'posto di guida',
+      'acqua di raffreddamento',
+      'piastra anticavitazione',
+      'dritto di prora',
+    ];
+    for (final phrase in phrases) {
+      expect(normalizeTutorTypographyText(phrase), phrase, reason: phrase);
+    }
+  });
+
+  test('an adjacent duplicate word is rejected and is not rewritten', () {
+    const sentence = 'La regola vale se sia sia consentito dal testo.';
+    expect(normalizeTutorTypographyText(sentence), sentence);
+    final report = validateTutorOutput(
+      const TutorParsedOutput(
+        explanation: sentence,
+        simpleExplanation: 'In breve, conta la risposta ufficiale.',
+        memoryExample: 'Pensala come una boa.',
+        needsReview: false,
+        reviewReason: null,
+      ),
+      correctOption: 'A',
+    );
+    expect(report.acceptForReview, isFalse);
+    expect(report.rejections, contains('duplicate_word'));
+    expect(
+      report.rejectionDetails.map((detail) => detail.offendingTokenOrFragment),
+      contains('sia'),
+    );
+  });
+
+  test('source protection keeps an unknown technical word whole', () {
+    const token = 'contempo';
+    expect(normalizeTutorTypographyText(token), token);
+    final bare = validateTutorOutput(
+      const TutorParsedOutput(
+        explanation: 'Il contempo resta nel calcolo.',
+        simpleExplanation: 'In breve, conta la risposta ufficiale.',
+        memoryExample: 'Pensala come una boa.',
+        needsReview: false,
+        reviewReason: null,
+      ),
+      correctOption: 'A',
+    );
+    expect(bare.acceptForReview, isFalse);
+    expect(bare.rejections, contains('glued_word'));
+    final protected = sourceProtectedLexemes(
+      prompt: 'Che cos è il contempo di bordo?',
+      optionA: 'Un valore.',
+      optionB: 'Un altro valore.',
+      optionC: 'Nessuno dei due.',
+    );
+    expect(protected, contains(token));
+    final guarded = validateTutorOutput(
+      const TutorParsedOutput(
+        explanation: 'Il contempo resta nel calcolo.',
+        simpleExplanation: 'In breve, conta la risposta ufficiale.',
+        memoryExample: 'Pensala come una boa.',
+        needsReview: false,
+        reviewReason: null,
+      ),
+      correctOption: 'A',
+      protected: protected,
+    );
+    expect(guarded.acceptForReview, isTrue);
+    expect(normalizeTutorTypographyText(token, protected: protected), token);
+  });
+
+  test('a deterministic number join records its fragment', () {
+    final detailed = normalizeTutorTypographyDetailed('Il limite è di150 metri.');
+    expect(detailed.text, 'Il limite è di 150 metri.');
+    expect(
+      detailed.changes.map((change) => change.originalFragment),
+      contains('di150'),
+    );
+    expect(
+      detailed.changes.map((change) => change.normalizedFragment),
+      contains('di 150'),
+    );
+  });
+
+  test('source protection applies before and after copyedit', () async {
+    final question = sampleQuestion(
+      prompt: 'Che cos è il contempo di bordo?',
+    );
+    const sentence = 'Il contempo resta nel calcolo ufficiale della regola.';
+    final generated = validModelJson()..['explanation'] = sentence;
+    final provider = ScriptedProvider(
+      [generated],
+      copyedits: [
+        {
+          'explanation': sentence,
+          'simple_explanation': generated['simple_explanation'],
+          'memory_example': generated['memory_example'],
+          'changed': false,
+          'review_reason': null,
+        },
+      ],
+    );
+    final store = MemoryTutorStore();
+    final summary = await TutorPipeline(
+      catalog: FixedCatalog([catalogItem(question)]),
+      store: store,
+      provider: provider,
+      images: UnavailableImageSource(),
+      clock: () => DateTime.utc(2026, 10, 29),
+    ).run(
+      const TutorRunRequest(
+        selection: TutorSelection(limit: 1),
+        generate: true,
+        write: true,
+        regenerate: false,
+        forceApproved: false,
+        showOutput: true,
+        copyedit: true,
+      ),
+    );
+    final item = summary.items.single;
+    expect(item.outcome, 'review_required');
+    expect(item.explanation, contains('contempo'));
+    expect(item.explanation, isNot(contains('con tempo')));
+    expect(summary.dbWrites, 1);
+    expect(store.inserts.single.explanation, contains('contempo'));
+  });
+
+  test('a duplicate word is not stored', () async {
+    final generated = validModelJson()
+      ..['explanation'] = 'La regola vale se sia sia consentito.';
+    final provider = ScriptedProvider(
+      [generated],
+      copyedits: [
+        {
+          'explanation': generated['explanation'],
+          'simple_explanation': generated['simple_explanation'],
+          'memory_example': generated['memory_example'],
+          'changed': false,
+          'review_reason': null,
+        },
+      ],
+    );
+    final store = MemoryTutorStore();
+    final summary = await TutorPipeline(
+      catalog: FixedCatalog([catalogItem(sampleQuestion())]),
+      store: store,
+      provider: provider,
+      images: UnavailableImageSource(),
+      clock: () => DateTime.utc(2026, 10, 29),
+    ).run(
+      const TutorRunRequest(
+        selection: TutorSelection(limit: 1),
+        generate: true,
+        write: true,
+        regenerate: false,
+        forceApproved: false,
+        showOutput: true,
+        copyedit: true,
+      ),
+    );
+    expect(provider.copyeditCalls, 0);
+    expect(summary.dbWrites, 0);
+    expect(store.inserts, isEmpty);
+    expect(summary.items.single.outcome, 'failed');
+    expect(summary.items.single.rejections, contains('duplicate_word'));
+    expect(
+      summary.items.single.rejectedGeneratedText?['explanation'],
+      contains('sia sia'),
+    );
+  });
 }

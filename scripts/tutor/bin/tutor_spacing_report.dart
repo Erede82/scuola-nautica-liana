@@ -75,18 +75,33 @@ void main(List<String> args) {
   }
   final findings = <Map<String, Object?>>[];
   final changes = <Map<String, Object?>>[];
+  final badSplits = <Map<String, Object?>>[];
   for (final row in questions) {
     final id = row['question_id'].toString();
     for (final field in _fields) {
       final text = (row[field] ?? '').toString();
-      final normalized = normalizeTutorTypographyText(text);
-      if (normalized != text) {
+      final detailed = normalizeTutorTypographyDetailed(text, field: field);
+      if (detailed.text != text) {
         changes.add({
           'question_id': id,
           'field': field,
           'before': text,
-          'after': normalized,
+          'after': detailed.text,
+          'rules': [
+            for (final change in detailed.changes) change.toJson(),
+          ],
         });
+      }
+      for (final change in detailed.changes) {
+        if (tutorNormalizationSplitsLexeme(change)) {
+          badSplits.add({
+            'question_id': id,
+            'field': field,
+            'rule': change.rule,
+            'original_fragment': change.originalFragment,
+            'normalized_fragment': change.normalizedFragment,
+          });
+        }
       }
       for (final finding in tutorSpacingFindings(text)) {
         findings.add({
@@ -110,6 +125,7 @@ void main(List<String> args) {
       'questions': questions.length,
       'findings': findings,
       'changes': changes,
+      'bad_whole_word_splits': badSplits,
       'regression': regression,
     }),
   );

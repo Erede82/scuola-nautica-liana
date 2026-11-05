@@ -341,7 +341,7 @@ void main() {
     expect(summary.dbWrites, 0);
   });
 
-  test('misuratain is corrected and only the final text is shown', () async {
+  test('misuratain is rejected and the token stays recoverable', () async {
     const leakedReason = 'fixed misuratain glued word';
     final provider = ScriptedProvider(
       [_generated(explanation: _badSpace)],
@@ -354,24 +354,30 @@ void main() {
       ],
     );
     final events = <Map<String, Object?>>[];
+    final store = MemoryTutorStore();
     final summary = await _run(
       provider,
       showOutput: true,
-      write: false,
+      write: true,
       clock: fixedNow,
-      store: ThrowingStore(),
+      store: store,
       log: events.add,
     );
     final item = summary.items.single;
-    expect(item.outcome, 'review_required');
-    expect(item.explanation, _fixedSpace);
-    expect(item.copyeditChanged, isFalse);
+    expect(item.outcome, 'failed');
+    expect(provider.copyeditCalls, 0);
     expect(summary.dbWrites, 0);
-    expect(provider.lastCopyedit?.explanation, _fixedSpace);
-    expect(provider.lastCopyedit?.simpleExplanation, _simple);
+    expect(store.inserts, isEmpty);
+    expect(item.rejections, contains('glued_word'));
+    expect(
+      item.rejectionDetails.map((detail) => detail.offendingTokenOrFragment),
+      contains('misuratain'),
+    );
+    expect(item.explanation, isNull);
+    expect(item.rejectedGeneratedText?['explanation'], contains('misuratain'));
+    expect(item.rejectedGeneratedText?['explanation'], isNot(contains('misurata in')));
     final encoded = jsonEncode(events.single);
-    expect(encoded, contains('misurata in'));
-    expect(encoded, isNot(contains('misuratain')));
+    expect(encoded, contains('misuratain'));
     expect(encoded, isNot(contains(leakedReason)));
     expect(encoded, isNot(contains('OPENAI_API_KEY')));
   });
@@ -514,7 +520,7 @@ void main() {
   test('a copyedit provider failure does not store the first pass', () async {
     final store = MemoryTutorStore();
     final provider = ScriptedProvider(
-      [_generated(explanation: _badSpace)],
+      [_generated(explanation: _clean)],
       copyedits: [OpenAITutorException('copyedit down', transient: false)],
     );
     final summary = await _run(
@@ -619,7 +625,7 @@ void main() {
   });
 
   test('without --copyedit the run stays one pass', () async {
-    final provider = ScriptedProvider([_generated(explanation: _badSpace)]);
+    final provider = ScriptedProvider([_generated(explanation: _clean)]);
     final summary = await _run(
       provider,
       copyedit: false,
@@ -631,7 +637,7 @@ void main() {
     expect(summary.providerCalls, 1);
     expect(summary.items.single.generationProviderCalls, 1);
     expect(summary.items.single.copyeditProviderCalls, 0);
-    expect(summary.items.single.explanation, _fixedSpace);
+    expect(summary.items.single.explanation, _clean);
     expect(summary.items.single.copyeditChanged, isNull);
     expect(summary.items.single.copyeditVersion, isNull);
     expect(summary.items.single.inputTokens, 10);
@@ -688,11 +694,13 @@ void main() {
   });
 
   test('an explicit write stores only the copyedited text', () async {
+    const raw = 'Esprime quindi il rapporto,misurato in miglia marine.';
+    const fixed = 'Esprime quindi il rapporto, misurato in miglia marine.';
     final question = sampleQuestion();
     final store = MemoryTutorStore();
     final provider = ScriptedProvider(
-      [_generated(explanation: _badSpace)],
-      copyedits: [_edited(explanation: _fixedSpace, changed: false)],
+      [_generated(explanation: raw)],
+      copyedits: [_edited(explanation: fixed, changed: false)],
     );
     final summary = await _run(
       provider,
@@ -705,8 +713,8 @@ void main() {
     expect(summary.dbWrites, 1);
     expect(summary.items.single.copyeditChanged, isFalse);
     final stored = store.inserts.single;
-    expect(stored.explanation, _fixedSpace);
-    expect(stored.explanation, isNot(contains('misuratain')));
+    expect(stored.explanation, fixed);
+    expect(stored.explanation, isNot(contains(',misurato')));
     expect(stored.status, 'review_required');
     expect(stored.reviewedAt, isNull);
     expect(stored.approvedAt, isNull);

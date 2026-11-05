@@ -604,11 +604,18 @@ void main() {
       summary.items.single.rejections,
       contains('concatenated_number_word'),
     );
-    final encoded = jsonEncode(events.single);
-    expect(encoded, isNot(contains(marker)));
-    expect(encoded, isNot(contains('10zzzzz')));
-    expect(encoded, isNot(contains('20abcd')));
     expect(events.single.containsKey('explanation'), isFalse);
+    expect(
+      summary.items.single.rejectionDetails.map(
+        (detail) => detail.offendingTokenOrFragment,
+      ),
+      containsAll(['5qwerty', '10zzzzz', '20abcd']),
+    );
+    final rejected = summary.items.single.rejectedGeneratedText;
+    expect(rejected?['explanation'], marker);
+    expect(rejected?['simple_explanation'], contains('10zzzzz'));
+    expect(rejected?['memory_example'], contains('20abcd'));
+    expect(jsonEncode(events.single), isNot(contains('OPENAI_API_KEY')));
   });
 
   test('--show-output does not open the provider gate', () async {
@@ -723,6 +730,9 @@ const _defaultItemKeys = {
   'copyedit_duration_ms',
   'copyedit_changed',
   'typography_normalized',
+  'normalization_changes_count',
+  'normalization_changes',
+  'rejection_details',
   'copyedit_version',
   'copyedit_openai_request_id',
   'copyedit_openai_response_id',

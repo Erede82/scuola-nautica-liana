@@ -1,4 +1,5 @@
 import 'glued_words.dart';
+import 'text_diagnostics.dart';
 
 class TutorParsedOutput {
   const TutorParsedOutput({
@@ -21,11 +22,13 @@ class TutorQualityReport {
     required this.acceptForReview,
     required this.rejections,
     required this.flags,
+    this.rejectionDetails = const [],
   });
 
   final bool acceptForReview;
   final List<String> rejections;
   final List<String> flags;
+  final List<TutorRejectionDetail> rejectionDetails;
 }
 
 const int explanationSoftMax = 900;
@@ -86,9 +89,11 @@ TutorParsedOutput parseTutorOutput(Object? decoded) {
 TutorQualityReport validateTutorOutput(
   TutorParsedOutput output, {
   required String correctOption,
+  Set<String> protected = const {},
 }) {
   final rejections = <String>[];
   final flags = <String>[];
+  final details = <TutorRejectionDetail>[];
   final explanation = output.explanation.trim();
   final simple = output.simpleExplanation.trim();
   final memory = output.memoryExample.trim();
@@ -123,13 +128,52 @@ TutorQualityReport validateTutorOutput(
     flags: flags,
   );
 
+  final fields = {
+    'explanation': explanation,
+    'simple_explanation': simple,
+    'memory_example': memory,
+  };
+  var glued = false;
+  var duplicate = false;
+  var numberWord = false;
+  for (final entry in fields.entries) {
+    final tokens = tutorUncertainGluedTokens(entry.value, protected: protected);
+    if (tokens.isNotEmpty) glued = true;
+    for (final token in tokens) {
+      details.add(
+        TutorRejectionDetail(
+          field: entry.key,
+          reason: 'glued_word',
+          offendingTokenOrFragment: token,
+        ),
+      );
+    }
+    final duplicates = tutorAdjacentDuplicateWords(entry.value);
+    if (duplicates.isNotEmpty) duplicate = true;
+    for (final token in duplicates) {
+      details.add(
+        TutorRejectionDetail(
+          field: entry.key,
+          reason: 'duplicate_word',
+          offendingTokenOrFragment: token,
+        ),
+      );
+    }
+    for (final fragment in _numberWordFragments(entry.value)) {
+      numberWord = true;
+      details.add(
+        TutorRejectionDetail(
+          field: entry.key,
+          reason: 'concatenated_number_word',
+          offendingTokenOrFragment: fragment,
+        ),
+      );
+    }
+  }
+  if (numberWord) rejections.add('concatenated_number_word');
+  if (glued) rejections.add('glued_word');
+  if (duplicate) rejections.add('duplicate_word');
   final combined = '$explanation\n$simple\n$memory';
-  if (_hasGluedNumberWord(combined) || _hasGluedWordNumber(combined)) {
-    rejections.add('concatenated_number_word');
-  }
-  if (tutorUncertainGluedTokens(combined).isNotEmpty) {
-    rejections.add('glued_word');
-  }
   if (_hasMarkdown(combined)) rejections.add('markdown_or_link');
   if (_contradictsOfficial(combined, official)) {
     rejections.add('contradicts_official_answer');
@@ -150,6 +194,7 @@ TutorQualityReport validateTutorOutput(
     acceptForReview: rejections.isEmpty,
     rejections: rejections,
     flags: flags,
+    rejectionDetails: details,
   );
 }
 
@@ -180,14 +225,6 @@ final RegExp _gluedNumberWord = RegExp(
 
 const _ordinalSuffixes = {'esimo', 'esima', 'esimi', 'esime'};
 
-bool _hasGluedNumberWord(String text) {
-  for (final match in _gluedNumberWord.allMatches(text)) {
-    final suffix = match.group(1);
-    if (suffix != null && !_ordinalSuffixes.contains(suffix)) return true;
-  }
-  return false;
-}
-
 /// A lowercase word immediately followed by digits, as in `circa69`.
 ///
 /// Compact technical tokens such as `12V` do not match: the letter run must
@@ -196,7 +233,19 @@ final RegExp _gluedWordNumber = RegExp(
   r'(?<![0-9A-Za-zÀ-ÿ])[a-zàèéìòù]{4,}[0-9]+(?![0-9A-Za-zÀ-ÿ])',
 );
 
-bool _hasGluedWordNumber(String text) => _gluedWordNumber.hasMatch(text);
+List<String> _numberWordFragments(String text) {
+  final found = <String>[];
+  for (final match in _gluedNumberWord.allMatches(text)) {
+    final suffix = match.group(1);
+    if (suffix != null && !_ordinalSuffixes.contains(suffix)) {
+      found.add(match.group(0)!);
+    }
+  }
+  for (final match in _gluedWordNumber.allMatches(text)) {
+    found.add(match.group(0)!);
+  }
+  return found;
+}
 
 bool _hasMarkdown(String text) {
   if (text.contains('```')) return true;

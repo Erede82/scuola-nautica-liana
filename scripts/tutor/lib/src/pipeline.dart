@@ -4,6 +4,7 @@ import 'copyedit.dart';
 import 'cost.dart';
 import 'typography.dart';
 import 'eligibility.dart';
+import 'glued_words.dart';
 import 'image_source.dart';
 import 'openai_provider.dart';
 import 'persistence.dart';
@@ -11,6 +12,7 @@ import 'prompt.dart';
 import 'provider.dart';
 import 'question.dart';
 import 'selection.dart';
+import 'text_diagnostics.dart';
 import 'validation.dart';
 
 typedef TutorClock = DateTime Function();
@@ -112,6 +114,9 @@ class TutorItemResult {
     this.copyeditVersion,
     this.copyeditRequestId,
     this.copyeditResponseId,
+    this.normalizationChanges = const [],
+    this.rejectionDetails = const [],
+    this.rejectedGeneratedText,
     this.providerRequestId,
     this.providerResponseId,
     this.explanation,
@@ -148,9 +153,14 @@ class TutorItemResult {
   final int? copyeditDurationMs;
   final bool? copyeditChanged;
 
-  /// True when the accepted texts had a missing punctuation space inserted.
+  /// True when a deterministic spacing repair changed accepted or rejected text.
   final bool typographyNormalized;
   final String? copyeditVersion;
+  final List<TutorNormalizationChange> normalizationChanges;
+  final List<TutorRejectionDetail> rejectionDetails;
+
+  /// Local `--show-output` only. Never written to Supabase.
+  final Map<String, String>? rejectedGeneratedText;
   final String? copyeditRequestId;
   final String? copyeditResponseId;
   final String? providerRequestId;
@@ -194,6 +204,13 @@ class TutorItemResult {
       'copyedit_version': copyeditVersion,
       'copyedit_openai_request_id': copyeditRequestId,
       'copyedit_openai_response_id': copyeditResponseId,
+      'normalization_changes_count': normalizationChanges.length,
+      'normalization_changes': [
+        for (final change in normalizationChanges) change.toJson(),
+      ],
+      'rejection_details': [
+        for (final detail in rejectionDetails) detail.toJson(),
+      ],
       'duration_ms': durationMs,
       'rejections': rejections,
       'flags': flags,
@@ -202,6 +219,9 @@ class TutorItemResult {
       json['explanation'] = explanation;
       json['simple_explanation'] = simpleExplanation;
       json['memory_example'] = memoryExample;
+    }
+    if (rejectedGeneratedText != null) {
+      json['rejected_generated_text'] = rejectedGeneratedText;
     }
     return json;
   }
@@ -383,6 +403,9 @@ class TutorPipeline {
       String? copyeditVersion,
       String? copyeditRequestId,
       String? copyeditResponseId,
+      List<TutorNormalizationChange> normalizationChanges = const [],
+      List<TutorRejectionDetail> rejectionDetails = const [],
+      Map<String, String>? rejectedGeneratedText,
       int? durationMs,
       List<String> rejections = const [],
       List<String> flags = const [],
@@ -431,6 +454,9 @@ class TutorPipeline {
         copyeditVersion: copyeditVersion,
         copyeditRequestId: copyeditRequestId,
         copyeditResponseId: copyeditResponseId,
+        normalizationChanges: normalizationChanges,
+        rejectionDetails: rejectionDetails,
+        rejectedGeneratedText: rejectedGeneratedText,
         durationMs: durationMs,
         rejections: rejections,
         flags: flags,
@@ -486,7 +512,18 @@ class TutorPipeline {
         await Future<void>.delayed(request.minInterval);
       }
       final rawParsed = parseTutorOutput(response.structuredJson);
-      final parsed = normalizeTutorTypographyOutput(rawParsed);
+      final protected = sourceProtectedLexemes(
+        prompt: question.prompt,
+        optionA: question.optionA,
+        optionB: question.optionB,
+        optionC: question.optionC,
+      );
+      final normalizationChanges = <TutorNormalizationChange>[];
+      final parsed = normalizeTutorTypographyOutput(
+        rawParsed,
+        protected: protected,
+        changes: normalizationChanges,
+      );
       var typographyNormalized = tutorTypographyChanged(
         beforeExplanation: rawParsed.explanation,
         beforeSimple: rawParsed.simpleExplanation,
@@ -498,6 +535,7 @@ class TutorPipeline {
       final quality = validateTutorOutput(
         parsed,
         correctOption: question.correctOption,
+        protected: protected,
       );
       final duration = DateTime.now().difference(started).inMilliseconds;
       final reviewReason = persistedGenerationReviewReason(parsed);
@@ -515,6 +553,16 @@ class TutorPipeline {
           generationReviewReason: reviewReason,
           providerRequestId: response.requestId,
           providerResponseId: response.responseId,
+          typographyNormalized: typographyNormalized,
+          normalizationChanges: normalizationChanges,
+          rejectionDetails: quality.rejectionDetails,
+          rejectedGeneratedText: _rejectedText(
+            showOutput: request.showOutput,
+            rejections: quality.rejections,
+            explanation: parsed.explanation,
+            simpleExplanation: parsed.simpleExplanation,
+            memoryExample: parsed.memoryExample,
+          ),
         );
       }
       var accepted = parsed;
@@ -612,22 +660,32 @@ class TutorPipeline {
         final beforeExplanation = parsed.explanation.trim();
         final beforeSimple = parsed.simpleExplanation.trim();
         final beforeMemory = parsed.memoryExample.trim();
-        final afterExplanation = normalizeTutorTypographyText(
+        final afterExplanation = normalizeTutorTypographyDetailed(
           edited.explanation.trim(),
+          protected: protected,
+          field: 'explanation',
         );
-        final afterSimple = normalizeTutorTypographyText(
+        final afterSimple = normalizeTutorTypographyDetailed(
           edited.simpleExplanation.trim(),
+          protected: protected,
+          field: 'simple_explanation',
         );
-        final afterMemory = normalizeTutorTypographyText(
+        final afterMemory = normalizeTutorTypographyDetailed(
           edited.memoryExample.trim(),
+          protected: protected,
+          field: 'memory_example',
         );
+        normalizationChanges
+          ..addAll(afterExplanation.changes)
+          ..addAll(afterSimple.changes)
+          ..addAll(afterMemory.changes);
         if (tutorTypographyChanged(
           beforeExplanation: edited.explanation.trim(),
           beforeSimple: edited.simpleExplanation.trim(),
           beforeMemory: edited.memoryExample.trim(),
-          afterExplanation: afterExplanation,
-          afterSimple: afterSimple,
-          afterMemory: afterMemory,
+          afterExplanation: afterExplanation.text,
+          afterSimple: afterSimple.text,
+          afterMemory: afterMemory.text,
         )) {
           typographyNormalized = true;
         }
@@ -635,17 +693,17 @@ class TutorPipeline {
           beforeExplanation: beforeExplanation,
           beforeSimple: beforeSimple,
           beforeMemory: beforeMemory,
-          afterExplanation: afterExplanation,
-          afterSimple: afterSimple,
-          afterMemory: afterMemory,
+          afterExplanation: afterExplanation.text,
+          afterSimple: afterSimple.text,
+          afterMemory: afterMemory.text,
         );
         // Metadata only. A false value means the normalized copyedit text
         // matches the normalized generation. It is not a quality signal:
         // validation below still decides whether the text can be stored.
         copyeditChanged =
-            beforeExplanation != afterExplanation ||
-            beforeSimple != afterSimple ||
-            beforeMemory != afterMemory;
+            beforeExplanation != afterExplanation.text ||
+            beforeSimple != afterSimple.text ||
+            beforeMemory != afterMemory.text;
         if (!invariant.accepted) {
           return _copyeditFailure(
             base: base,
@@ -656,22 +714,24 @@ class TutorPipeline {
             copyeditDurationMs: copyeditDurationMs,
             copyeditChanged: copyeditChanged,
             rejections: invariant.rejections,
+            typographyNormalized: typographyNormalized,
+            normalizationChanges: normalizationChanges,
             started: started,
           );
         }
         final reparsed = TutorParsedOutput(
-          explanation: afterExplanation,
-          simpleExplanation: afterSimple,
-          memoryExample: afterMemory,
+          explanation: afterExplanation.text,
+          simpleExplanation: afterSimple.text,
+          memoryExample: afterMemory.text,
           needsReview: parsed.needsReview,
           reviewReason: parsed.reviewReason,
         );
-        // Final gate. The normalization above is the last rewrite.
-        // Validation rejects a suspicious join that was not repaired,
-        // so it cannot be stored as ordinary review_required text.
+        // Final gate. Safe normalization already ran. A suspicious join that
+        // was not repaired is rejected here and is not stored.
         final requality = validateTutorOutput(
           reparsed,
           correctOption: question.correctOption,
+          protected: protected,
         );
         if (!requality.acceptForReview) {
           return _copyeditFailure(
@@ -684,6 +744,16 @@ class TutorPipeline {
             copyeditChanged: copyeditChanged,
             rejections: requality.rejections,
             flags: [...requality.flags, 'after_copyedit'],
+            typographyNormalized: typographyNormalized,
+            normalizationChanges: normalizationChanges,
+            rejectionDetails: requality.rejectionDetails,
+            rejectedGeneratedText: _rejectedText(
+              showOutput: request.showOutput,
+              rejections: requality.rejections,
+              explanation: afterExplanation.text,
+              simpleExplanation: afterSimple.text,
+              memoryExample: afterMemory.text,
+            ),
             started: started,
           );
         }
@@ -731,6 +801,7 @@ class TutorPipeline {
         copyeditDurationMs: copyeditDurationMs,
         copyeditChanged: copyeditChanged,
         typographyNormalized: typographyNormalized,
+        normalizationChanges: normalizationChanges,
         copyeditVersion: request.copyedit ? tutorCopyeditVersion : null,
         copyeditRequestId: copyResponse?.requestId,
         copyeditResponseId: copyResponse?.responseId,
@@ -816,6 +887,28 @@ int? _sumTokens(int? first, int? second, {required bool secondRan}) {
   return first + second;
 }
 
+const _linguisticRejections = {
+  'glued_word',
+  'duplicate_word',
+  'concatenated_number_word',
+};
+
+Map<String, String>? _rejectedText({
+  required bool showOutput,
+  required List<String> rejections,
+  required String explanation,
+  required String simpleExplanation,
+  required String memoryExample,
+}) {
+  if (!showOutput) return null;
+  if (!rejections.any(_linguisticRejections.contains)) return null;
+  return {
+    'explanation': explanation,
+    'simple_explanation': simpleExplanation,
+    'memory_example': memoryExample,
+  };
+}
+
 double? _pricedPasses(PricingCatalog pricing, TutorItemResult item) {
   double total = 0;
   var priced = false;
@@ -872,6 +965,9 @@ TutorItemResult _copyeditFailure({
     String? copyeditVersion,
     String? copyeditRequestId,
     String? copyeditResponseId,
+    List<TutorNormalizationChange> normalizationChanges,
+    List<TutorRejectionDetail> rejectionDetails,
+    Map<String, String>? rejectedGeneratedText,
     int? durationMs,
     List<String> rejections,
     List<String> flags,
@@ -890,6 +986,10 @@ TutorItemResult _copyeditFailure({
   TutorProviderResponse? copyedit,
   int? copyeditDurationMs,
   bool? copyeditChanged,
+  bool typographyNormalized = false,
+  List<TutorNormalizationChange> normalizationChanges = const [],
+  List<TutorRejectionDetail> rejectionDetails = const [],
+  Map<String, String>? rejectedGeneratedText,
   required List<String> rejections,
   List<String> flags = const [],
   String? requestId,
@@ -907,6 +1007,10 @@ TutorItemResult _copyeditFailure({
     copyeditModel: copyedit?.modelId,
     copyeditDurationMs: copyeditDurationMs,
     copyeditChanged: copyeditChanged,
+    typographyNormalized: typographyNormalized,
+    normalizationChanges: normalizationChanges,
+    rejectionDetails: rejectionDetails,
+    rejectedGeneratedText: rejectedGeneratedText,
     copyeditVersion: tutorCopyeditVersion,
     copyeditRequestId: requestId ?? copyedit?.requestId,
     copyeditResponseId: copyedit?.responseId,

@@ -1,4 +1,5 @@
 import 'glued_words.dart';
+import 'text_diagnostics.dart';
 import 'validation.dart';
 
 /// Inserts a missing space after comma, semicolon, or colon when both sides
@@ -36,25 +37,89 @@ final RegExp _urlOrEmail = RegExp(
   caseSensitive: false,
 );
 
-String normalizeTutorTypographyText(String text) {
-  final protected = _urlOrEmail.allMatches(text).toList();
+String normalizeTutorTypographyText(
+  String text, {
+  Set<String> protected = const {},
+}) {
+  return normalizeTutorTypographyDetailed(text, protected: protected).text;
+}
+
+class TutorTextNormalization {
+  const TutorTextNormalization({required this.text, required this.changes});
+
+  final String text;
+  final List<TutorNormalizationChange> changes;
+}
+
+TutorTextNormalization normalizeTutorTypographyDetailed(
+  String text, {
+  Set<String> protected = const {},
+  String field = '',
+}) {
+  final changes = <TutorNormalizationChange>[];
+  final protectedSpans = _urlOrEmail.allMatches(text).toList();
   var next = text.replaceAllMapped(_missingPunctuationSpace, (match) {
-    if (_inside(protected, match.start)) return match.group(0)!;
-    return '${match.group(1)} ';
+    if (_inside(protectedSpans, match.start)) return match.group(0)!;
+    final original = match.group(0)!;
+    final normalized = '${match.group(1)} ';
+    changes.add(
+      TutorNormalizationChange(
+        field: field,
+        rule: 'punctuation_spacing',
+        originalFragment: original,
+        normalizedFragment: normalized.trimRight(),
+      ),
+    );
+    return normalized;
   });
   next = next.replaceAllMapped(_missingSentenceSpace, (match) {
-    if (_inside(protected, match.start)) return match.group(0)!;
+    if (_inside(protectedSpans, match.start)) return match.group(0)!;
+    changes.add(
+      TutorNormalizationChange(
+        field: field,
+        rule: 'sentence_spacing',
+        originalFragment: '.',
+        normalizedFragment: '. ',
+      ),
+    );
     return '. ';
   });
-  next = next.replaceAllMapped(
-    _numberUnitGlue,
-    (match) => '${match.group(1)} ${match.group(2)}',
+  next = next.replaceAllMapped(_numberUnitGlue, (match) {
+    final original = match.group(0)!;
+    final normalized = '${match.group(1)} ${match.group(2)}';
+    changes.add(
+      TutorNormalizationChange(
+        field: field,
+        rule: 'number_unit_spacing',
+        originalFragment: original,
+        normalizedFragment: normalized,
+      ),
+    );
+    return normalized;
+  });
+  next = next.replaceAllMapped(_wordNumberGlue, (match) {
+    final word = match.group(0)!;
+    final tail = RegExp(
+      r'^[0-9]+°?',
+    ).firstMatch(match.input.substring(match.end));
+    final digits = tail?.group(0) ?? '';
+    changes.add(
+      TutorNormalizationChange(
+        field: field,
+        rule: 'word_number_spacing',
+        originalFragment: '$word$digits',
+        normalizedFragment: '$word $digits',
+      ),
+    );
+    return '$word ';
+  });
+  next = repairTutorGluedWords(
+    next,
+    protected: protected,
+    changes: changes,
+    field: field,
   );
-  next = next.replaceAllMapped(
-    _wordNumberGlue,
-    (match) => '${match.group(1)} ',
-  );
-  return repairTutorGluedWords(next);
+  return TutorTextNormalization(text: next, changes: changes);
 }
 
 bool _inside(List<RegExpMatch> spans, int index) {
@@ -64,11 +129,34 @@ bool _inside(List<RegExpMatch> spans, int index) {
   return false;
 }
 
-TutorParsedOutput normalizeTutorTypographyOutput(TutorParsedOutput output) {
+TutorParsedOutput normalizeTutorTypographyOutput(
+  TutorParsedOutput output, {
+  Set<String> protected = const {},
+  List<TutorNormalizationChange>? changes,
+}) {
+  final explanation = normalizeTutorTypographyDetailed(
+    output.explanation,
+    protected: protected,
+    field: 'explanation',
+  );
+  final simple = normalizeTutorTypographyDetailed(
+    output.simpleExplanation,
+    protected: protected,
+    field: 'simple_explanation',
+  );
+  final memory = normalizeTutorTypographyDetailed(
+    output.memoryExample,
+    protected: protected,
+    field: 'memory_example',
+  );
+  changes
+    ?..addAll(explanation.changes)
+    ..addAll(simple.changes)
+    ..addAll(memory.changes);
   return TutorParsedOutput(
-    explanation: normalizeTutorTypographyText(output.explanation),
-    simpleExplanation: normalizeTutorTypographyText(output.simpleExplanation),
-    memoryExample: normalizeTutorTypographyText(output.memoryExample),
+    explanation: explanation.text,
+    simpleExplanation: simple.text,
+    memoryExample: memory.text,
     needsReview: output.needsReview,
     reviewReason: output.reviewReason,
   );
