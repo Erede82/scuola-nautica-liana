@@ -21,6 +21,12 @@
 -- Catalogo schede: lib/data/license_catalog.dart (patenteMotore.lessons[].quizSheets)
 -- Categorie seed: A12 (motore), D1
 --
+-- QUESTO SEED NON È LA DISTRIBUZIONE SIDA (82 schede).
+-- I conteggi 24/28/… sono una griglia di allenamento ottenuta per rotazione
+-- del pool, quattro volte le schede ministeriali. Non reimportarlo come se
+-- ricostruisse le schede ufficiali: la membership quesito-scheda non è nel
+-- banco. Il controllo è lib/domain/ministerial_sheet_integrity.dart.
+--
 -- Conteggi attesi (catalogo 14 lezioni × sheet_count, pool presente):
 --   A12: 328 set × 20 item = 6560
 --   D1:  232 set × 15 item = 3480

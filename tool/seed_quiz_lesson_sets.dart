@@ -18,6 +18,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:scuola_nautica_liana/domain/ministerial_sheet_integrity.dart';
 import 'package:scuola_nautica_liana/domain/quiz_sheet_slicing.dart';
 
 /// Schede per lezione — deve restare allineato a LicenseCatalog.patenteMotore.lessons.
@@ -141,6 +142,22 @@ void main(List<String> args) {
 
   stdout.writeln('\nSeed preparato: supabase/seed/quiz_lesson_sets.sql');
   stdout.writeln('\nNON eseguito: db push, INSERT, seed live.');
+
+  final integrity = auditSheetImport(
+    SheetImportPlan(
+      licenseCategory: 'A12',
+      sheetsByTopic: _lessonSheetCounts,
+      officialMembershipVerified: false,
+    ),
+  );
+  stdout.writeln('\n${integrity.format()}');
+  if (!integrity.ok) {
+    stderr.writeln(
+      '\nImport non applicabile: i conteggi non sono le schede SIDA '
+      'e la membership quesito-scheda non è verificata.',
+    );
+    exit(3);
+  }
 }
 
 /// Domande per scheda allineate a `LessonQuizRules` (motore/A12=20, d1/D1=15).
