@@ -92,10 +92,7 @@ void main() {
           final gap = title.top - logo.bottom;
 
           expect(logo.height, WelcomeStaticShellLayout.desktopLogoHeight);
-          expect(
-            (logo.center.dx - size.width / 2).abs(),
-            lessThanOrEqualTo(1),
-          );
+          expect((logo.center.dx - size.width / 2).abs(), lessThanOrEqualTo(1));
           expect(gap, inInclusiveRange(26, 32));
           expect(title.top, greaterThan(logo.bottom));
         },
@@ -104,10 +101,7 @@ void main() {
   });
 
   group('FRONT.FINAL copy frozen (title centerY)', () {
-    for (final size in const <Size>[
-      Size(1440, 900),
-      Size(1920, 1080),
-    ]) {
+    for (final size in const <Size>[Size(1440, 900), Size(1920, 1080)]) {
       testWidgets(
         '${size.width.toInt()}×${size.height.toInt()} — cta area FRONT.8',
         (tester) async {
@@ -125,7 +119,8 @@ void main() {
           expect(title.top, greaterThan(logo.bottom));
 
           const vp = WelcomeStaticShellLayout.desktopVerticalPadding;
-          final contentTop = vp +
+          final contentTop =
+              vp +
               WelcomeStaticShellLayout.desktopLogoHeight +
               WelcomeStaticShellLayout.desktopLogoToCopyGap;
           final contentBottom = size.height - vp;
@@ -152,6 +147,24 @@ void main() {
       expect(logo.height, 70);
       expect(logo.top, greaterThanOrEqualTo(20));
       expect((logo.center.dx - size.width / 2).abs(), lessThanOrEqualTo(1));
+    });
+
+    testWidgets('390×844 — il logo resta sotto la status bar', (tester) async {
+      const size = Size(390, 844);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      await tester.pumpWidget(const MaterialApp(home: WelcomePage()));
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      final logo = tester.getRect(_logoImage());
+      expect(logo.top, greaterThanOrEqualTo(47));
+      expect(logo.height, 70);
     });
 
     testWidgets('390×700 — logo 56 (cramped)', (tester) async {

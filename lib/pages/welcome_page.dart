@@ -688,9 +688,7 @@ class _HeroSection extends StatelessWidget {
       return SingleChildScrollView(
         // iPhone normali: gesture verticale → outer scroll (niente nested bounce).
         // Viewport cramped (<720): inner resta scrollabile per CTA raggiungibili.
-        physics: cramped
-            ? null
-            : const NeverScrollableScrollPhysics(),
+        physics: cramped ? null : const NeverScrollableScrollPhysics(),
         padding: EdgeInsets.symmetric(
           horizontal: horizontalPadding,
           vertical: verticalPadding,
@@ -823,24 +821,29 @@ class _DesktopHeroLogoCopyDelegate extends MultiChildLayoutDelegate {
 
   @override
   void performLayout(Size size) {
-    final copySize = layoutChild(
-      idCopy,
-      BoxConstraints.loose(size),
-    );
+    final copySize = layoutChild(idCopy, BoxConstraints.loose(size));
     final areaHeight = (size.height - contentAreaTop).clamp(0.0, size.height);
     final copyTop =
-        contentAreaTop + ((areaHeight - copySize.height) / 2).clamp(0.0, areaHeight);
+        contentAreaTop +
+        ((areaHeight - copySize.height) / 2).clamp(0.0, areaHeight);
     final copyLeft = (size.width - copySize.width) / 2;
     positionChild(idCopy, Offset(copyLeft, copyTop));
 
-    final logoSize = layoutChild(
+    var logoSize = layoutChild(
       idLogo,
-      BoxConstraints(
-        maxWidth: size.width,
-        maxHeight: logoHeight,
-      ),
+      BoxConstraints(maxWidth: size.width, maxHeight: logoHeight),
     );
-    final logoTop = copyTop - logoToTitleGap - logoSize.height;
+    var logoTop = copyTop - logoToTitleGap - logoSize.height;
+    if (logoTop < 0) {
+      final available = (copyTop - logoToTitleGap).clamp(0.0, logoHeight);
+      if (available > 0 && available < logoSize.height) {
+        logoSize = layoutChild(
+          idLogo,
+          BoxConstraints(maxWidth: size.width, maxHeight: available),
+        );
+      }
+      logoTop = 0;
+    }
     final logoLeft = (size.width - logoSize.width) / 2;
     positionChild(idLogo, Offset(logoLeft, logoTop));
   }
@@ -891,10 +894,7 @@ class _HeroLogo extends StatelessWidget {
 }
 
 class _SplitDiscoverSection extends StatelessWidget {
-  const _SplitDiscoverSection({
-    super.key,
-    required this.titleAnchorKey,
-  });
+  const _SplitDiscoverSection({super.key, required this.titleAnchorKey});
 
   final GlobalKey titleAnchorKey;
 
