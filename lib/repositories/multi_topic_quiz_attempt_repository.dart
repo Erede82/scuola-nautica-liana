@@ -114,7 +114,7 @@ abstract class MultiTopicQuizAttemptRepository {
   /// Question IDs già mostrati in Multischede completate (categoria corrente).
   ///
   /// Una sola operazione logica: attempt IDs categoria → answers question_id.
-  /// Include anche unanswered (selected_option NULL): la domanda è stata vista.
+  /// Solo risposte registrate. Una domanda visualizzata e lasciata vuota resta da esercitare.
   Future<MultiTopicQuestionHistoryUsage> fetchCurrentUserQuestionUsage({
     required LicenseCategoryId category,
   });
@@ -275,10 +275,12 @@ class MultiTopicQuizAttemptRepositorySupabase
         final chunk = attemptIds.sublist(offset, end);
         final answersRes = await _client
             .from(multiTopicQuizAttemptAnswersTable)
-            .select('question_id, created_at')
+            .select('question_id, created_at, selected_option')
             .inFilter('attempt_id', chunk);
         for (final item in answersRes as List<dynamic>) {
           if (item is! Map) continue;
+          final selected = item['selected_option'];
+          if (selected == null || selected.toString().trim().isEmpty) continue;
           final questionId = item['question_id']?.toString().trim() ?? '';
           if (questionId.isEmpty) continue;
           DateTime? createdAt;

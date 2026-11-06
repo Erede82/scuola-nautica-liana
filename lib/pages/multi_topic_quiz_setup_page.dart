@@ -6,16 +6,15 @@ import '../domain/lesson_quiz_rules.dart';
 import '../domain/lesson_sheet_catalog_filter.dart';
 import '../domain/multi_topic_client_token.dart';
 import '../domain/multi_topic_question_history_usage.dart';
-import '../domain/multi_topic_question_selection.dart';
 import '../domain/multi_topic_quiz_guards.dart';
-import '../domain/multi_topic_quiz_history_models.dart';
 import '../domain/multi_topic_quiz_session.dart';
 import '../domain/multi_topic_quiz_support.dart';
-import '../domain/multi_topic_remaining_sheets.dart';
+import '../domain/practice_cycle.dart';
 import '../domain/quiz_license_category.dart';
 import '../models/license_models.dart';
 import '../models/quiz_question.dart';
 import '../repositories/multi_topic_quiz_attempt_repository.dart';
+import '../repositories/practice_cycle_repository.dart';
 import '../repositories/student_quiz_repository.dart';
 import '../repositories/study_access_repository.dart';
 import '../theme/app_visual_tokens.dart';
@@ -23,11 +22,11 @@ import '../widgets/app_empty_state.dart';
 import '../widgets/staff_preview_app_bar_badge.dart';
 import 'multi_topic_quiz_history_page.dart';
 import 'multi_topic_quiz_player_page.dart';
+import 'practice_review_player_page.dart';
 
 /// Setup Multischeda: selezione argomenti (≥2).
 ///
-/// Totale schede = schede ancora da svolgere:
-/// actionable catalogo − attempt Multischeda completati rilevanti.
+/// Totale schede = domande non completate nel ciclo aperto, divise per il formato.
 class MultiTopicQuizSetupPage extends StatefulWidget {
   const MultiTopicQuizSetupPage({
     super.key,
@@ -35,6 +34,7 @@ class MultiTopicQuizSetupPage extends StatefulWidget {
     @visibleForTesting this.studentQuizRepositoryOverride,
     @visibleForTesting this.studyAccessOverride,
     @visibleForTesting this.attemptRepositoryOverride,
+    @visibleForTesting this.practiceRepositoryOverride,
   });
 
   final LicenseCategoryId categoryId;
@@ -47,6 +47,9 @@ class MultiTopicQuizSetupPage extends StatefulWidget {
 
   @visibleForTesting
   final MultiTopicQuizAttemptRepository? attemptRepositoryOverride;
+
+  @visibleForTesting
+  final PracticeCycleRepository? practiceRepositoryOverride;
 
   @override
   State<MultiTopicQuizSetupPage> createState() =>
@@ -76,19 +79,23 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
   bool _loading = true;
   bool _historyRefreshing = false;
   bool _starting = false;
+  bool _requestBusy = false;
+  String? _requestError;
   String? _loadError;
 
   /// Storico attempts affidabile solo se true (successo esplicito).
   /// false = loading / failed → remaining non usabile, Start off.
   bool _historyReady = false;
   bool _historyFailed = false;
+  bool _practiceReady = false;
+  bool _practiceFailed = false;
+  Set<String> _practiceCompleted = const {};
+  List<PracticeReviewItem> _reviewItems = const [];
+  String? _requestStatus;
 
   List<_EligibleLesson> _eligible = const [];
   Map<int, List<QuizQuestion>> _poolByLesson = const {};
   Map<int, int> _actionableSheetCountByLesson = const {};
-  List<MultiTopicQuizAttemptSummary> _completedAttempts = const [];
-  MultiTopicQuestionHistoryUsage _questionHistory =
-      MultiTopicQuestionHistoryUsage.empty;
   final Set<int> _selected = {};
 
   /// Generazione load: scarta risposte stale di fetch async precedenti.
@@ -102,6 +109,12 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
 
   MultiTopicQuizAttemptRepository get _attemptRepo =>
       widget.attemptRepositoryOverride ?? multiTopicQuizAttemptRepository;
+
+  PracticeCycleRepository get _practiceRepo =>
+      widget.practiceRepositoryOverride ?? practiceCycleRepository;
+
+  bool get _countsReady =>
+      _historyReady && _practiceReady && !_historyFailed && !_practiceFailed;
 
   @override
   void initState() {
@@ -118,6 +131,9 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
       _loadError = null;
       _historyReady = false;
       _historyFailed = false;
+      _practiceReady = false;
+      _practiceFailed = false;
+      _requestError = null;
     });
 
     if (!isMultiTopicCategorySupported(widget.categoryId)) {
@@ -200,17 +216,14 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
         );
       }
 
-      List<MultiTopicQuizAttemptSummary> completedAttempts =
-          const <MultiTopicQuizAttemptSummary>[];
-      var questionHistory = MultiTopicQuestionHistoryUsage.empty;
       var historyReady = false;
       var historyFailed = false;
       try {
-        // Entrambi obbligatori: failure ≠ empty history (né remaining né continuity).
-        completedAttempts = await _attemptRepo.fetchCurrentUserAttempts(
+        // Entrambi obbligatori: failure ≠ empty history.
+        await _attemptRepo.fetchCurrentUserAttempts(
           category: widget.categoryId,
         );
-        questionHistory = await _attemptRepo.fetchCurrentUserQuestionUsage(
+        await _attemptRepo.fetchCurrentUserQuestionUsage(
           category: widget.categoryId,
         );
         historyReady = true;
@@ -218,18 +231,35 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
         debugPrint('MultiTopicQuizSetupPage history load error: $err\n$st');
         historyFailed = true;
         historyReady = false;
-        completedAttempts = const [];
-        questionHistory = MultiTopicQuestionHistoryUsage.empty;
+      }
+
+      var practiceReady = false;
+      var practiceFailed = false;
+      var practiceCompleted = const <String>{};
+      var reviewItems = const <PracticeReviewItem>[];
+      String? requestStatus;
+      try {
+        final cycle = await _practiceRepo.load(category: widget.categoryId);
+        practiceCompleted = cycle.completedQuestionIds;
+        reviewItems = cycle.reviewItems;
+        requestStatus = cycle.requestStatus;
+        practiceReady = true;
+      } catch (err, st) {
+        debugPrint('MultiTopicQuizSetupPage practice load error: $err\n$st');
+        practiceFailed = true;
       }
 
       if (!_isCurrentGeneration(generation)) return;
       setState(() {
         _poolByLesson = pools;
         _actionableSheetCountByLesson = actionableCounts;
-        _completedAttempts = completedAttempts;
-        _questionHistory = questionHistory;
         _historyReady = historyReady;
         _historyFailed = historyFailed;
+        _practiceReady = practiceReady;
+        _practiceFailed = practiceFailed;
+        _practiceCompleted = practiceCompleted;
+        _reviewItems = reviewItems;
+        _requestStatus = requestStatus;
         _eligible = eligible;
         _loading = false;
         _selected.removeWhere(
@@ -244,10 +274,13 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
         _loadError = 'Impossibile caricare gli argomenti. Riprova.';
         _eligible = const [];
         _actionableSheetCountByLesson = const {};
-        _completedAttempts = const [];
-        _questionHistory = MultiTopicQuestionHistoryUsage.empty;
         _historyReady = false;
         _historyFailed = false;
+        _practiceReady = false;
+        _practiceFailed = true;
+        _practiceCompleted = const {};
+        _reviewItems = const [];
+        _requestStatus = null;
         _selected.clear();
       });
     }
@@ -263,18 +296,20 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
     });
 
     try {
-      final completedAttempts = await _attemptRepo.fetchCurrentUserAttempts(
+      await _attemptRepo.fetchCurrentUserAttempts(category: widget.categoryId);
+      await _attemptRepo.fetchCurrentUserQuestionUsage(
         category: widget.categoryId,
       );
-      final questionHistory = await _attemptRepo.fetchCurrentUserQuestionUsage(
-        category: widget.categoryId,
-      );
+      final cycle = await _practiceRepo.load(category: widget.categoryId);
       if (!_isCurrentGeneration(generation)) return;
       setState(() {
-        _completedAttempts = completedAttempts;
-        _questionHistory = questionHistory;
         _historyReady = true;
         _historyFailed = false;
+        _practiceReady = true;
+        _practiceFailed = false;
+        _practiceCompleted = cycle.completedQuestionIds;
+        _reviewItems = cycle.reviewItems;
+        _requestStatus = cycle.requestStatus;
         _historyRefreshing = false;
       });
     } catch (err, st) {
@@ -283,6 +318,10 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
       setState(() {
         _historyReady = false;
         _historyFailed = true;
+        _practiceReady = false;
+        _practiceFailed = true;
+        _practiceCompleted = const {};
+        _reviewItems = const [];
         _historyRefreshing = false;
       });
     }
@@ -301,21 +340,21 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
     );
   }
 
-  int get _completedRelevantCount {
-    if (!_historyReady || _selected.length < 2) return 0;
-    return countCompletedRelevantMultiTopicSheets(
-      attempts: _completedAttempts,
-      currentLicenseCategory: widget.categoryId,
-      selectedLessonNumbers: _selected,
-    );
-  }
-
-  /// Totale residuo solo se history ready; altrimenti null (non affidabile).
+  /// Schede ancora generabili dalle domande non ancora risposte.
+  ///
+  /// Non usa il conteggio statico del catalogo sintetico.
   int? get _totalSheetsOrNull {
-    if (!_historyReady) return null;
-    return remainingMultiTopicSheets(
-      catalogActionableTotal: _catalogActionableTotal,
-      completedRelevantCount: _completedRelevantCount,
+    if (!_countsReady || _selected.length < 2) return null;
+    final rules = _rules;
+    if (rules == null) return 0;
+    final remaining = countUnusedPracticeQuestions(
+      poolByLesson: _poolByLesson,
+      selectedLessonNumbers: _selected,
+      completedQuestionIds: _practiceCompleted,
+    );
+    return progressiveSheetCount(
+      remainingQuestions: remaining,
+      questionsPerSheet: rules.questionsPerSheet,
     );
   }
 
@@ -329,13 +368,104 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
     });
   }
 
+  int get _completedInSelection {
+    final selected = _selected.toSet();
+    var count = 0;
+    final seen = <String>{};
+    for (final lesson in selected) {
+      for (final question in _poolByLesson[lesson] ?? const []) {
+        if (!_practiceCompleted.contains(question.id)) continue;
+        if (seen.add(question.id)) count++;
+      }
+    }
+    return count;
+  }
+
+  Set<String> get _loadedPoolIds {
+    final ids = <String>{};
+    for (final questions in _poolByLesson.values) {
+      for (final question in questions) {
+        final id = question.id.trim();
+        if (id.isNotEmpty) ids.add(id);
+      }
+    }
+    return ids;
+  }
+
+  bool get _categoryPathComplete {
+    final ids = _loadedPoolIds;
+    if (!_countsReady || ids.isEmpty) return false;
+    return ids.every(_practiceCompleted.contains);
+  }
+
+  bool get _requestPending => _requestStatus == 'pending';
+
+  Future<void> _requestNewCycle() async {
+    if (_requestBusy || _requestPending || !_categoryPathComplete) return;
+    setState(() {
+      _requestBusy = true;
+      _requestError = null;
+    });
+    try {
+      final result = await _practiceRepo.requestNewCycle(
+        category: widget.categoryId,
+      );
+      if (!mounted) return;
+      if (!result.pending) {
+        setState(() {
+          _requestBusy = false;
+          _requestError =
+              'La richiesta non è stata registrata. Il percorso non risulta completato.';
+        });
+        return;
+      }
+      setState(() {
+        _requestBusy = false;
+        _requestStatus = 'pending';
+        _requestError = null;
+      });
+    } catch (err, st) {
+      debugPrint('MultiTopicQuizSetupPage request error: $err\n$st');
+      if (!mounted) return;
+      setState(() {
+        _requestBusy = false;
+        _requestError =
+            'Connessione non disponibile. La richiesta non è stata registrata.';
+      });
+    }
+  }
+
+  Future<void> _openReview() async {
+    final rules = _rules;
+    final questions = buildReviewSheet(
+      pool: [for (final lesson in _poolByLesson.values) ...lesson],
+      activeItems: _reviewItems,
+      questionsPerSheet: rules?.questionsPerSheet ?? 20,
+    );
+    if (questions.isEmpty) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => PracticeReviewPlayerPage(
+          categoryId: widget.categoryId,
+          questions: questions,
+          repository: _practiceRepo,
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
   String? get _selectionHint {
     if (_loadError != null) return _loadError;
     if (_historyFailed) {
       return 'Impossibile preparare una nuova scheda. Riprova.';
     }
-    if (!_historyReady) {
+    if (!_countsReady && !_historyFailed && !_practiceFailed) {
       return 'Calcolo delle schede residue in corso…';
+    }
+    if (_practiceFailed) {
+      return 'Impossibile leggere il ciclo di allenamento. Riprova.';
     }
     if (_selected.length < 2) {
       return 'Seleziona almeno 2 argomenti per continuare.';
@@ -345,37 +475,25 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
       return 'Nessuna scheda disponibile per gli argomenti selezionati.';
     }
     final total = _totalSheetsOrNull ?? 0;
-    if (total < 1) {
-      return 'Hai completato tutte le schede disponibili.';
+    if (total < 1 && _categoryPathComplete) {
+      return 'PERCORSO COMPLETATO\n'
+          'Hai esercitato tutte le domande disponibili.\n'
+          'Per iniziare un nuovo ciclo di allenamento, richiedi '
+          'l\'attivazione di nuove schede alla Scuola Nautica Liana.';
     }
-    final rules = _rules;
-    if (rules == null) return 'Categoria non supportata.';
-    final selected = _selected.toList()..sort();
-    final shortfall = findMultiTopicPoolShortfall(
-      poolByLesson: _poolByLesson,
-      selectedLessonNumbers: selected,
-      questionsPerSheet: rules.questionsPerSheet,
-      sheetCount: total,
-    );
-    return shortfall?.message;
+    if (total < 1) {
+      return 'Gli argomenti selezionati non hanno altre domande nuove.';
+    }
+    if (_rules == null) return 'Categoria non supportata.';
+    return null;
   }
 
   bool get _startEnabled {
     if (_loadError != null) return false;
-    if (!_historyReady || _historyFailed) return false;
+    if (!_countsReady) return false;
     if (_selected.length < 2) return false;
     final total = _totalSheetsOrNull;
-    if (total == null || total < 1) return false;
-    final rules = _rules;
-    if (rules == null) return false;
-    final selected = _selected.toList()..sort();
-    return findMultiTopicPoolShortfall(
-          poolByLesson: _poolByLesson,
-          selectedLessonNumbers: selected,
-          questionsPerSheet: rules.questionsPerSheet,
-          sheetCount: total,
-        ) ==
-        null;
+    return total != null && total >= 1 && _rules != null;
   }
 
   Future<void> _startSession() async {
@@ -405,7 +523,11 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
             _poolByLesson[lesson] ?? const <QuizQuestion>[],
           ),
       },
-      questionHistory: _questionHistory,
+      questionHistory: MultiTopicQuestionHistoryUsage(
+        seenQuestionIds: _practiceCompleted,
+        usageCounts: {for (final id in _practiceCompleted) id: 1},
+        lastSeenAt: const {},
+      ),
     );
 
     try {
@@ -521,7 +643,7 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
         if (rules != null) ...[
           const SizedBox(height: 6),
           Text(
-            'Ogni scheda contiene ${rules.questionsPerSheet} domande.',
+            'Ogni scheda contiene fino a ${rules.questionsPerSheet} domande.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: _textPrimaryColor.withValues(alpha: 0.75),
             ),
@@ -596,7 +718,73 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
             child: _buildTotalSheetsLabel(theme, total, historyBusy),
           ),
         ),
-        if (_historyFailed) ...[
+        if (_countsReady && _selected.length >= 2 && total != null) ...[
+          const SizedBox(height: 8),
+          _PracticeProgressLines(
+            remaining: countUnusedPracticeQuestions(
+              poolByLesson: _poolByLesson,
+              selectedLessonNumbers: _selected,
+              completedQuestionIds: _practiceCompleted,
+            ),
+            completed: _completedInSelection,
+            activeReview: _reviewItems.where((item) => item.isActive).length,
+            questionsPerSheet: _rules?.questionsPerSheet ?? 20,
+          ),
+        ],
+        if (_practiceFailed && _selected.length >= 2) ...[
+          const SizedBox(height: 8),
+          Text(
+            key: const Key('practice_review_unavailable'),
+            'RIPASSO ERRORI non disponibile',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: const Color(0xFFB45309),
+            ),
+          ),
+        ],
+        if (_countsReady &&
+            _selected.length >= 2 &&
+            _reviewItems.any((item) => item.isActive)) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Hai ancora domande da ripassare',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: _textPrimaryColor,
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            key: const Key('practice_review_open'),
+            onPressed: _openReview,
+            child: const Text('APRI RIPASSO ERRORI'),
+          ),
+        ],
+        if (_countsReady && _categoryPathComplete && _selected.length >= 2) ...[
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const Key('practice_request_new_cycle'),
+            onPressed: (_requestPending || _requestBusy)
+                ? null
+                : _requestNewCycle,
+            child: Text(
+              _requestBusy
+                  ? 'Invio in corso…'
+                  : _requestPending
+                  ? 'Richiesta inviata — In attesa di approvazione'
+                  : 'RICHIEDI NUOVO ALLENAMENTO',
+            ),
+          ),
+          if (_requestError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _requestError!,
+              key: const Key('practice_request_error'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: const Color(0xFFB45309),
+              ),
+            ),
+          ],
+        ],
+        if (_historyFailed || _practiceFailed) ...[
           const SizedBox(height: 12),
           Text(
             key: const Key('multi_topic_history_error'),
@@ -665,7 +853,7 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
         style: style,
       );
     }
-    if (_historyFailed || !_historyReady || total == null) {
+    if (_historyFailed || _practiceFailed || !_countsReady || total == null) {
       return Text(
         key: const Key('multi_topic_total_sheets_unavailable'),
         'Conteggio non disponibile',
@@ -678,6 +866,63 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
       key: Key('multi_topic_total_sheets_value_$total'),
       textAlign: TextAlign.center,
       style: style,
+    );
+  }
+}
+
+class _PracticeProgressLines extends StatelessWidget {
+  const _PracticeProgressLines({
+    required this.remaining,
+    required this.completed,
+    required this.activeReview,
+    required this.questionsPerSheet,
+  });
+
+  final int remaining;
+  final int completed;
+  final int activeReview;
+  final int questionsPerSheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final completedIds = {for (var i = 0; i < completed; i++) 'completed-$i'};
+    final summary = summarizePracticeProgress(
+      availableQuestions: remaining + completed,
+      completedQuestionIds: completedIds,
+      reviewItems: [
+        for (var i = 0; i < activeReview; i++)
+          PracticeReviewItem(
+            studentId: 'summary',
+            questionId: 'review-$i',
+            topic: 0,
+            cycleId: 'summary',
+            wrongCount: 1,
+            lastWrongAt: DateTime.utc(2026),
+            status: PracticeReviewStatus.active,
+          ),
+      ],
+      questionsPerSheet: questionsPerSheet,
+    );
+    final style = Theme.of(context).textTheme.bodyMedium;
+    return Column(
+      key: const Key('practice_progress_summary'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('DA ESERCITARE  ${summary.remaining}', style: style),
+        Text('COMPLETATE  ${summary.completed}', style: style),
+        Text(
+          'RIPASSO ERRORI  ${summary.activeReview}',
+          key: const Key('practice_review_count'),
+          style: style,
+        ),
+        Text('PROGRESSO  ${summary.percent}%', style: style),
+        Text(
+          'MULTISCHEDE DISPONIBILI  ${summary.sheetsRemaining}',
+          style: style,
+        ),
+        if (summary.reviewClear)
+          Text('Il ripasso errori è completo.', style: style),
+      ],
     );
   }
 }

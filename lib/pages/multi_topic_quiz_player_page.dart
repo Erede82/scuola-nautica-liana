@@ -4,7 +4,7 @@ import '../data/license_catalog.dart';
 import '../debug/quiz_flow_debug.dart';
 import '../domain/lesson_quiz_rules.dart';
 import '../domain/multi_topic_client_token.dart';
-import '../domain/multi_topic_question_selection.dart';
+import '../domain/practice_cycle.dart';
 import '../domain/multi_topic_quiz_attempt_exception.dart';
 import '../domain/multi_topic_quiz_attempt_submission.dart';
 import '../domain/multi_topic_quiz_guards.dart';
@@ -13,6 +13,7 @@ import '../domain/quiz_sheet_exit_policy.dart';
 import '../domain/quiz_sheet_player_navigation.dart';
 import '../models/quiz_question.dart';
 import '../repositories/multi_topic_quiz_attempt_repository.dart';
+import '../repositories/practice_cycle_repository.dart';
 import '../services/student_area_context.dart';
 import '../theme/quiz_player_visual_tokens.dart';
 import '../widgets/app_empty_state.dart';
@@ -27,12 +28,16 @@ class MultiTopicQuizPlayerPage extends StatefulWidget {
     super.key,
     required this.session,
     @visibleForTesting this.attemptRepositoryOverride,
+    @visibleForTesting this.practiceRepositoryOverride,
   });
 
   final MultiTopicQuizSession session;
 
   @visibleForTesting
   final MultiTopicQuizAttemptRepository? attemptRepositoryOverride;
+
+  @visibleForTesting
+  final PracticeCycleRepository? practiceRepositoryOverride;
 
   @override
   State<MultiTopicQuizPlayerPage> createState() =>
@@ -64,6 +69,9 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
 
   MultiTopicQuizAttemptRepository get _repo =>
       widget.attemptRepositoryOverride ?? multiTopicQuizAttemptRepository;
+
+  PracticeCycleRepository get _practiceRepo =>
+      widget.practiceRepositoryOverride ?? practiceCycleRepository;
 
   MultiTopicQuizSession get _session => widget.session;
 
@@ -100,18 +108,15 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
       return;
     }
 
-    final pick = pickMultiTopicSheetQuestions(
+    final pick = pickProgressivePracticeSheet(
       poolByLesson: _session.poolByLesson,
       selectedLessonNumbers: _session.selectedLessonNumbers,
       questionsPerSheet: rules.questionsPerSheet,
       sheetIndex: nextIndex,
-      usedQuestionIds: _session.effectiveUsedQuestionIds,
-      usageCounts: _session.combinedUsageCounts,
-      avoidQuestionIds: _session.previousSheetQuestionIds,
-      allowReuse: true,
+      completedQuestionIds: _session.effectiveUsedQuestionIds,
     );
 
-    if (pick == null || pick.questions.length != rules.questionsPerSheet) {
+    if (pick == null || pick.questions.isEmpty) {
       setState(() {
         _loading = false;
         _loadFailed = true;
@@ -330,14 +335,38 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
     try {
       // Retry riusa ESATTAMENTE `_pendingSubmission` (stesso oggetto).
       await _repo.submitAttempt(submission);
+      final topics = {
+        for (final question in _questions) question.id: question.lessonNumber,
+      };
+      await _practiceRepo.recordSheet(
+        category: submission.licenseCategory,
+        submissionId: submission.clientSubmissionId,
+        answers: [
+          for (final answer in submission.answers)
+            PracticeRecordedAnswer(
+              questionId: answer.questionId,
+              topic: topics[answer.questionId] ?? 0,
+              selectedOption: answer.selectedOption?.letter,
+            ),
+        ],
+      );
       if (!mounted) return;
       _session.markSheetConsumed(
         sheetIndex: _sheetIndex,
-        questionIds: _questions.map((q) => q.id),
+        questionIds: [
+          for (final answer in submission.answers)
+            if (answer.selectedOption != null) answer.questionId,
+        ],
       );
       setState(() {
         _saveStatus = _SaveStatus.saved;
         _saveErrorMessage = null;
+      });
+    } on PracticeCycleException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _saveStatus = _SaveStatus.failed;
+        _saveErrorMessage = err.message;
       });
     } on MultiTopicQuizAttemptException catch (err) {
       if (!mounted) return;

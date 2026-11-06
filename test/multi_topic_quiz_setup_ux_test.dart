@@ -11,6 +11,7 @@ import 'package:scuola_nautica_liana/domain/multi_topic_quiz_history_models.dart
 import 'package:scuola_nautica_liana/pages/multi_topic_quiz_player_page.dart';
 import 'package:scuola_nautica_liana/pages/multi_topic_quiz_setup_page.dart';
 import 'package:scuola_nautica_liana/repositories/multi_topic_quiz_attempt_repository.dart';
+import 'package:scuola_nautica_liana/repositories/practice_cycle_repository.dart';
 import 'package:scuola_nautica_liana/repositories/student_quiz_repository.dart';
 import 'package:scuola_nautica_liana/repositories/study_access_repository.dart';
 
@@ -124,10 +125,15 @@ MultiTopicQuizAttemptSummary _completedAttempt({
 
 /// Fake history che può fallire N volte e poi riuscire (per retry tests).
 class _FlakyHistoryRepo implements MultiTopicQuizAttemptRepository {
-  _FlakyHistoryRepo({required this.history, this.failuresRemaining = 0});
+  _FlakyHistoryRepo({
+    required this.history,
+    this.failuresRemaining = 0,
+    this.seenQuestionIds = const {},
+  });
 
   List<MultiTopicQuizAttemptSummary> history;
   int failuresRemaining;
+  Set<String> seenQuestionIds;
   Duration delay = Duration.zero;
   int fetchCount = 0;
 
@@ -161,7 +167,11 @@ class _FlakyHistoryRepo implements MultiTopicQuizAttemptRepository {
     required LicenseCategoryId category,
   }) async {
     // Attempts già fallito → usage non chiamato. Qui empty = success path.
-    return MultiTopicQuestionHistoryUsage.empty;
+    return MultiTopicQuestionHistoryUsage(
+      seenQuestionIds: seenQuestionIds,
+      usageCounts: {for (final id in seenQuestionIds) id: 1},
+      lastSeenAt: const {},
+    );
   }
 
   @override
@@ -177,7 +187,9 @@ Future<void> _pumpSetup(
   required StudentQuizRepository repo,
   void Function()? unlockBeforeLoad,
   List<MultiTopicQuizAttemptSummary> history = const [],
+  Set<String> seenQuestionIds = const {},
   MultiTopicQuizAttemptRepository? attemptRepo,
+  PracticeCycleRepository? practiceRepo,
   Size viewport = const Size(1100, 1600),
 }) async {
   MutableMockStudyAccessRepository.debugAllowDemoAccessSeedOverride = false;
@@ -195,11 +207,26 @@ Future<void> _pumpSetup(
       data: MediaQueryData(size: viewport),
       child: MaterialApp(
         home: MultiTopicQuizSetupPage(
+          key: UniqueKey(),
           categoryId: LicenseCategoryId.motore,
           studentQuizRepositoryOverride: repo,
           attemptRepositoryOverride:
               attemptRepo ??
-              MultiTopicQuizAttemptRepositoryFake(history: history),
+              MultiTopicQuizAttemptRepositoryFake(
+                history: history,
+                questionUsage: MultiTopicQuestionHistoryUsage(
+                  seenQuestionIds: seenQuestionIds,
+                  usageCounts: {for (final id in seenQuestionIds) id: 1},
+                  lastSeenAt: const {},
+                ),
+              ),
+          practiceRepositoryOverride:
+              practiceRepo ??
+              PracticeCycleRepositoryMemory(
+                store: PracticeCycleMemoryStore(),
+                studentId: 'student-test',
+                alreadyCompletedQuestionIds: seenQuestionIds,
+              ),
         ),
       ),
     ),
@@ -255,7 +282,7 @@ void main() {
       expect(start.onPressed, isNull);
     });
 
-    testWidgets('L2+L4 → 13 schede da svolgere e session.totalSheets=13', (
+    testWidgets('L2+L4 → 4 schede da svolgere e session.totalSheets=13', (
       tester,
     ) async {
       await _pumpSetup(tester, repo: repo, unlockBeforeLoad: _unlockStandard);
@@ -263,10 +290,10 @@ void main() {
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_13')),
+        find.byKey(const Key('multi_topic_total_sheets_value_4')),
         findsOneWidget,
       );
-      expect(find.text('13 schede da svolgere'), findsOneWidget);
+      expect(find.text('4 schede da svolgere'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('multi_topic_start_button')));
       await tester.pumpAndSettle();
@@ -274,8 +301,8 @@ void main() {
       final player = tester.widget<MultiTopicQuizPlayerPage>(
         find.byType(MultiTopicQuizPlayerPage),
       );
-      expect(player.session.totalSheets, 13);
-      expect(find.text('Scheda 1 di 13'), findsWidgets);
+      expect(player.session.totalSheets, 4);
+      expect(find.text('Scheda 1 di 4'), findsWidgets);
     });
 
     testWidgets('completed relevant 3 → remaining 10; add L6 → 15', (
@@ -300,15 +327,15 @@ void main() {
       await _toggleLesson(tester, 4);
       // catalog 13 - completed 3 = 10
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_10')),
+        find.byKey(const Key('multi_topic_total_sheets_value_4')),
         findsOneWidget,
       );
-      expect(find.text('10 schede da svolgere'), findsOneWidget);
+      expect(find.text('4 schede da svolgere'), findsOneWidget);
 
       await _toggleLesson(tester, 6);
       // catalog 18 - completed 3 (still relevant) = 15
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_15')),
+        find.byKey(const Key('multi_topic_total_sheets_value_6')),
         findsOneWidget,
       );
     });
@@ -320,15 +347,10 @@ void main() {
         tester,
         repo: repo,
         unlockBeforeLoad: _unlockStandard,
-        history: [
-          for (var i = 1; i <= 13; i++)
-            _completedAttempt(
-              id: 'done$i',
-              sessionId: 'sess-full',
-              lessons: const [2, 4],
-              sheetIndex: i,
-            ),
-        ],
+        seenQuestionIds: {
+          for (final lesson in [2, 4, 6, 9])
+            for (var i = 0; i < 40; i++) 'l$lesson-$i',
+        },
       );
 
       await _toggleLesson(tester, 2);
@@ -337,8 +359,9 @@ void main() {
         find.byKey(const Key('multi_topic_total_sheets_value_0')),
         findsOneWidget,
       );
+      expect(find.textContaining('PERCORSO COMPLETATO'), findsOneWidget);
       expect(
-        find.text('Hai completato tutte le schede disponibili.'),
+        find.byKey(const Key('practice_request_new_cycle')),
         findsOneWidget,
       );
       final start = tester.widget<FilledButton>(
@@ -353,19 +376,19 @@ void main() {
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_13')),
+        find.byKey(const Key('multi_topic_total_sheets_value_4')),
         findsOneWidget,
       );
 
       await _toggleLesson(tester, 6);
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_18')),
+        find.byKey(const Key('multi_topic_total_sheets_value_6')),
         findsOneWidget,
       );
 
       await _toggleLesson(tester, 4);
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_11')),
+        find.byKey(const Key('multi_topic_total_sheets_value_4')),
         findsOneWidget,
       );
     });
@@ -395,7 +418,7 @@ void main() {
       await _toggleLesson(tester, 4);
       await _toggleLesson(tester, 4);
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_13')),
+        find.byKey(const Key('multi_topic_total_sheets_value_4')),
         findsOneWidget,
       );
     });
@@ -427,7 +450,7 @@ void main() {
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
       expect(
-        find.byKey(const Key('multi_topic_total_sheets_value_11')),
+        find.byKey(const Key('multi_topic_total_sheets_value_4')),
         findsOneWidget,
       );
     });
@@ -457,7 +480,7 @@ void main() {
       await _pumpSetup(tester, repo: repo, unlockBeforeLoad: _unlockStandard);
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
-      expect(find.text('13 schede da svolgere'), findsOneWidget);
+      expect(find.text('4 schede da svolgere'), findsOneWidget);
       final start = tester.widget<FilledButton>(
         find.byKey(const Key('multi_topic_start_button')),
       );
@@ -481,7 +504,7 @@ void main() {
       );
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
-      expect(find.text('10 schede da svolgere'), findsOneWidget);
+      expect(find.text('4 schede da svolgere'), findsOneWidget);
     });
 
     testWidgets('C. history failure → no remaining number, Start off, Retry', (
@@ -586,7 +609,7 @@ void main() {
       await tester.tap(find.byKey(const Key('multi_topic_history_retry')));
       await tester.pumpAndSettle();
 
-      expect(find.text('10 schede da svolgere'), findsOneWidget);
+      expect(find.text('4 schede da svolgere'), findsOneWidget);
       expect(find.byKey(const Key('multi_topic_history_error')), findsNothing);
       final start = tester.widget<FilledButton>(
         find.byKey(const Key('multi_topic_start_button')),
@@ -616,7 +639,7 @@ void main() {
       );
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
-      expect(find.text('10 schede da svolgere'), findsOneWidget);
+      expect(find.text('4 schede da svolgere'), findsOneWidget);
 
       // Forza un refresh che fallisce (simula reload post-sessione).
       flaky.failuresRemaining = 1;
@@ -630,7 +653,7 @@ void main() {
         find.byKey(const Key('multi_topic_history_error')),
         findsOneWidget,
       );
-      expect(find.textContaining('10 schede da svolgere'), findsNothing);
+      expect(find.textContaining('4 schede da svolgere'), findsNothing);
       final start = tester.widget<FilledButton>(
         find.byKey(const Key('multi_topic_start_button')),
       );
@@ -659,7 +682,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byKey(const Key('multi_topic_total_sheets_value_18')),
+          find.byKey(const Key('multi_topic_total_sheets_value_6')),
           findsNothing,
         );
       },
@@ -705,8 +728,110 @@ void main() {
 
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
-      expect(find.text('10 schede da svolgere'), findsOneWidget);
+      expect(find.text('4 schede da svolgere'), findsOneWidget);
       expect(find.byKey(const Key('multi_topic_history_error')), findsNothing);
+    });
+  });
+
+  group('ciclo di allenamento collegato', () {
+    late _FakeQuizRepo repo;
+    late Set<String> allIds;
+
+    setUp(() {
+      repo = _FakeQuizRepo(
+        sheetNumbersByLesson: {
+          2: [1, 2, 3, 4, 5, 6],
+          4: [1, 2, 3, 4, 5, 6, 7],
+          6: [1, 2, 3, 4, 5],
+          9: [1, 2, 3],
+        },
+        poolByLesson: {
+          2: List.generate(40, (i) => _q('l2-$i', lesson: 2)),
+          4: List.generate(40, (i) => _q('l4-$i', lesson: 4)),
+          6: List.generate(40, (i) => _q('l6-$i', lesson: 6)),
+          9: List.generate(40, (i) => _q('l9-$i', lesson: 9)),
+        },
+      );
+      allIds = {
+        for (final lesson in [2, 4, 6, 9])
+          for (var i = 0; i < 40; i++) 'l$lesson-$i',
+      };
+    });
+
+    testWidgets('senza ciclo non mostra uno zero finto', (tester) async {
+      await _pumpSetup(
+        tester,
+        repo: repo,
+        unlockBeforeLoad: _unlockStandard,
+        practiceRepo: const PracticeCycleRepositoryUnavailable(),
+      );
+      await _toggleLesson(tester, 2);
+      await _toggleLesson(tester, 4);
+      expect(
+        find.byKey(const Key('multi_topic_total_sheets_unavailable')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('practice_review_unavailable')),
+        findsOneWidget,
+      );
+      expect(find.text('RIPASSO ERRORI  0'), findsNothing);
+      expect(find.textContaining('Richiesta inviata'), findsNothing);
+      final start = tester.widget<FilledButton>(
+        find.byKey(const Key('multi_topic_start_button')),
+      );
+      expect(start.onPressed, isNull);
+    });
+
+    testWidgets('la richiesta resta visibile dopo una nuova apertura', (
+      tester,
+    ) async {
+      final store = PracticeCycleMemoryStore();
+      PracticeCycleRepository repoForAda() {
+        return PracticeCycleRepositoryMemory(
+          store: store,
+          studentId: 'ada',
+          bankQuestionIds: allIds,
+          alreadyCompletedQuestionIds: allIds,
+        );
+      }
+
+      await _pumpSetup(
+        tester,
+        repo: repo,
+        unlockBeforeLoad: _unlockStandard,
+        seenQuestionIds: allIds,
+        practiceRepo: repoForAda(),
+      );
+      await _toggleLesson(tester, 2);
+      await _toggleLesson(tester, 4);
+      final button = find.byKey(const Key('practice_request_new_cycle'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Richiesta inviata — In attesa di approvazione'),
+        findsOneWidget,
+      );
+      final persisted = await repoForAda().load(
+        category: LicenseCategoryId.motore,
+      );
+      expect(persisted.requestStatus, 'pending');
+      expect(persisted.completedQuestionIds.length, 160);
+
+      await _pumpSetup(
+        tester,
+        repo: repo,
+        unlockBeforeLoad: _unlockStandard,
+        seenQuestionIds: allIds,
+        practiceRepo: repoForAda(),
+      );
+      await _toggleLesson(tester, 2);
+      await _toggleLesson(tester, 4);
+      expect(
+        find.text('Richiesta inviata — In attesa di approvazione'),
+        findsOneWidget,
+      );
     });
   });
 }
