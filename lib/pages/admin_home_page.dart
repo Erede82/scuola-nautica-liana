@@ -229,8 +229,9 @@ class AdminHomePage extends StatelessWidget {
             backgroundColor: _primaryColor,
             foregroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
-            centerTitle: true,
-            toolbarHeight: 52,
+            centerTitle: false,
+            toolbarHeight: kToolbarHeight,
+            titleSpacing: 4,
             automaticallyImplyLeading: false,
             leading: Builder(
               builder: (context) => IconButton(
@@ -242,7 +243,7 @@ class AdminHomePage extends StatelessWidget {
             ),
             title: const AdminPanelAppBarTitle(
               title: 'Pannello amministrativo',
-              logoHeight: 30,
+              logoHeight: 32,
             ),
           ),
           drawer: _AdminDrawer(
@@ -699,20 +700,29 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
         backgroundColor: AdminHomePage._primaryColor,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text(module.title),
+        centerTitle: false,
+        titleSpacing: 12,
+        toolbarHeight: module.kind == _ManagementModuleKind.studyAccess
+            ? 64
+            : kToolbarHeight,
+        title: module.kind == _ManagementModuleKind.studyAccess
+            ? SectionAppBarTitle(module.title, logoHeight: 32)
+            : Text(module.title),
         actions: [
           TextButton.icon(
             onPressed: () => Navigator.of(context).pop(),
-            icon: Image.asset(
-              AppBranding.logoMarkWhite,
-              height: 22,
-              width: 22,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-              errorBuilder: (context, error, stackTrace) => const Icon(
-                Icons.home_outlined,
-                color: Colors.white,
-                size: 22,
+            icon: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Image.asset(
+                AppBranding.logoMarkWhite,
+                height: 28,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (context, error, stackTrace) => const Icon(
+                  Icons.home_outlined,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
             ),
             label: const Text('Home', style: TextStyle(color: Colors.white)),
@@ -877,13 +887,16 @@ class _AdminDrawer extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Image.asset(
-                        AppBranding.logoMarkWhite,
-                        height: 48,
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.high,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const SizedBox.shrink(),
+                      Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Image.asset(
+                          AppBranding.logoMarkWhite,
+                          height: 48,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const SizedBox.shrink(),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(

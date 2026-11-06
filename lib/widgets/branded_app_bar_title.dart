@@ -5,45 +5,49 @@ import '../constants/app_branding.dart';
 /// Titolo AppBar: marchio bianco (simbolo) + testo, senza glow o contenitori
 /// semitrasparenti — per fondo blu (home e sezioni allievo).
 class SectionAppBarTitle extends StatelessWidget {
-  const SectionAppBarTitle(
-    this.title, {
-    super.key,
-    this.logoHeight = 24,
-  });
+  const SectionAppBarTitle(this.title, {super.key, this.logoHeight = 24});
 
   final String title;
   final double logoHeight;
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).appBarTheme.titleTextStyle ??
+    final base =
+        Theme.of(context).appBarTheme.titleTextStyle ??
         Theme.of(context).textTheme.titleLarge;
-    final textStyle = base?.copyWith(
-          color: Colors.white,
-          fontWeight: FontWeight.w600,
-        ) ??
+    final textStyle =
+        base?.copyWith(color: Colors.white, fontWeight: FontWeight.w600) ??
         const TextStyle(
           color: Colors.white,
           fontSize: 19,
           fontWeight: FontWeight.w600,
         );
 
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Image.asset(
+    // Il PNG del marchio ha il disegno a filo dei bordi: il padding evita
+    // che la toolbar o la status bar taglino le punte. Il titolo si adatta
+    // in larghezza senza rimpicciolire il logo.
+    return Row(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+          child: Image.asset(
             AppBranding.logoMarkWhite,
             height: logoHeight,
             fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
+            filterQuality: FilterQuality.high,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
-          const SizedBox(width: 8),
-          Text(title, style: textStyle),
-        ],
-      ),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textStyle.copyWith(height: 1.15),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -61,9 +65,6 @@ class AdminPanelAppBarTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SectionAppBarTitle(
-      title,
-      logoHeight: logoHeight,
-    );
+    return SectionAppBarTitle(title, logoHeight: logoHeight);
   }
 }

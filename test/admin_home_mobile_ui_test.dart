@@ -66,6 +66,50 @@ void main() {
       );
     }
 
+    testWidgets('logo intero sotto la status bar su iPhone', (tester) async {
+      const size = Size(390, 844);
+      const topInset = 47.0;
+      staffAccessNotifier.value = StaffAccessSnapshot.initial().copyWith(
+        isLoading: false,
+        hasAuthSession: true,
+        staffRole: StaffSchoolRole.schoolAdmin,
+        clearError: true,
+      );
+      addTearDown(() {
+        staffAccessNotifier.value = StaffAccessSnapshot.initial().copyWith(
+          isLoading: false,
+          hasAuthSession: false,
+          clearError: true,
+        );
+      });
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.padding = const FakeViewPadding(top: topInset, bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(
+        top: topInset,
+        bottom: 34,
+      );
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+
+      await tester.pumpWidget(const MaterialApp(home: AdminHomePage()));
+      await tester.pumpAndSettle();
+
+      final bar = tester.getRect(find.byType(AppBar));
+      final logo = tester.getRect(
+        find.descendant(of: find.byType(AppBar), matching: find.byType(Image)),
+      );
+      expect(logo.top, greaterThanOrEqualTo(topInset));
+      expect(logo.bottom, lessThanOrEqualTo(bar.bottom));
+      expect(logo.left, greaterThanOrEqualTo(bar.left));
+      expect(logo.right, lessThanOrEqualTo(bar.right));
+      expect(logo.height, 32);
+      expect(find.text('Pannello amministrativo'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('tablet 768×1024: moduli raggiungibili senza overflow', (
       tester,
     ) async {

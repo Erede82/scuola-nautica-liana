@@ -48,9 +48,7 @@ Column _cardColumn(WidgetTester tester, Finder scope, String name) {
 }
 
 Finder _selectedNarrowCard() {
-  return find
-      .ancestor(of: find.text('Cambia allievo'), matching: find.byType(Row))
-      .first;
+  return find.byKey(const Key('study_access_selected_student'));
 }
 
 Finder _searchField() {
@@ -214,11 +212,11 @@ void main() {
       );
 
       final luciaColumn = _cardColumn(tester, list, 'Lucia Bianchi');
-      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(1));
+      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(2));
       expect(luciaColumn.children.last, isA<Text>());
 
       final marcoColumn = _cardColumn(tester, list, 'Marco Verdi');
-      expect(marcoColumn.children.whereType<SizedBox>(), hasLength(2));
+      expect(marcoColumn.children.whereType<SizedBox>(), hasLength(3));
       expect(marcoColumn.children.last, isNot(isA<SizedBox>()));
 
       final selectedCard = tester.widget<Material>(
@@ -554,7 +552,26 @@ void main() {
       final marcoCard = _selectedNarrowCard();
       expect(
         find.descendant(of: marcoCard, matching: find.text('Rinnovo patente')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: marcoCard, matching: find.text('Marco Verdi')),
         findsOneWidget,
+      );
+      expect(
+        find.descendant(of: marcoCard, matching: find.textContaining('+39')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: marcoCard,
+          matching: find.text('marco.verdi@example.com'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(find.byType(DropdownButton<LicenseCategoryId>)).dy,
+        lessThan(tester.getTopLeft(marcoCard).dy),
       );
       expect(
         find.descendant(of: marcoCard, matching: find.text('D1')),
@@ -592,11 +609,118 @@ void main() {
       final luciaColumn = tester.widget<Column>(
         find.descendant(of: luciaCard, matching: find.byType(Column)).first,
       );
-      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(1));
-      expect(luciaColumn.children.last, isA<Text>());
-      // Overflow verticale su 390 con header+card+tab lezioni è un vincolo
-      // layout pre-esistente del list-then-detail; la selection resta corretta.
-      tester.takeException();
+      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(2));
+      expect(luciaColumn.children.last, isA<Align>());
+      expect(find.text('Accessi studio — segreteria'), findsNothing);
+      expect(
+        find.textContaining('Gestisci gli accessi allo studio'),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('practice_cycle_requests_open')),
+        findsOneWidget,
+      );
+      // Marco è D1: il cambio allievo non riporta il percorso a quello di Lucia.
+      expect(find.text('Patente D1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('narrow viewports: contatti e percorso senza overflow', (
+      tester,
+    ) async {
+      for (final size in const [
+        Size(320, 568),
+        Size(390, 844),
+        Size(393, 852),
+        Size(430, 932),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrap(const StudyAccessAdminPage(embedded: true), size: size),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Marco Verdi').first);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Cambia allievo'), findsOneWidget, reason: '$size');
+        expect(
+          find.text('marco.verdi@example.com'),
+          findsOneWidget,
+          reason: '$size',
+        );
+        expect(find.text('Schede'), findsOneWidget, reason: '$size');
+        expect(find.text('Esame'), findsOneWidget, reason: '$size');
+        expect(find.text('Ripasso'), findsOneWidget, reason: '$size');
+        expect(find.text('Statistiche'), findsOneWidget, reason: '$size');
+        expect(
+          tester.getTopLeft(find.byType(DropdownButton<LicenseCategoryId>)).dy,
+          lessThan(tester.getTopLeft(find.text('Cambia allievo')).dy),
+          reason: '$size',
+        );
+        expect(tester.takeException(), isNull, reason: '$size');
+      }
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    testWidgets('Accessi studio: logo intero accanto al titolo', (
+      tester,
+    ) async {
+      for (final size in const [
+        Size(320, 568),
+        Size(390, 844),
+        Size(1366, 768),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+        tester.view.viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewPadding);
+
+        await tester.pumpWidget(
+          const MaterialApp(home: StudyAccessAdminPage()),
+        );
+        await tester.pumpAndSettle();
+
+        final bar = tester.getRect(find.byType(AppBar));
+        final logo = tester.getRect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(Image),
+          ),
+        );
+        expect(logo.top, greaterThanOrEqualTo(47), reason: '$size');
+        expect(logo.bottom, lessThanOrEqualTo(bar.bottom), reason: '$size');
+        expect(logo.right, lessThanOrEqualTo(bar.right), reason: '$size');
+        expect(logo.height, 32, reason: '$size');
+        expect(find.text('Accessi studio'), findsOneWidget, reason: '$size');
+        expect(tester.takeException(), isNull, reason: '$size');
+      }
+    });
+
+    testWidgets('desktop: colonna elenco leggibile senza rubare il dettaglio', (
+      tester,
+    ) async {
+      for (final size in const [Size(1366, 768), Size(1920, 1080)]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          _wrap(const StudyAccessAdminPage(embedded: true), size: size),
+        );
+        await tester.pumpAndSettle();
+        final width = tester
+            .getSize(find.byKey(const Key('study_access_student_list')))
+            .width;
+        expect(width, inInclusiveRange(280, 320), reason: '$size');
+        expect(find.text('lucia.bianchi@example.com'), findsWidgets);
+        expect(
+          find.byKey(const Key('study_access_detail_pane')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull, reason: '$size');
+      }
+      await tester.binding.setSurfaceSize(null);
     });
   });
 }

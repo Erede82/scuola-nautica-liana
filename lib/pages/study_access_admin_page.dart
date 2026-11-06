@@ -10,9 +10,11 @@ import '../repositories/backoffice/backoffice_repository.dart';
 import '../services/app_update/update_protected_mutation.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/backoffice/backoffice_formatters.dart';
+import '../widgets/branded_app_bar_title.dart';
 import '../widgets/backoffice/lesson_study_access_ui.dart';
 import '../widgets/backoffice/student_backoffice_dialogs.dart';
 import '../widgets/staff_student_statistics_panel.dart';
+import 'practice_cycle_requests_admin_page.dart';
 
 /// Schermata segreteria per gestire gli accessi studio per allievo (schede, esame, ripasso).
 class StudyAccessAdminPage extends StatefulWidget {
@@ -66,6 +68,11 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
   bool _statsTabOpened = false;
 
   LicenseCategoryId _categoryId = LicenseCategoryId.motore;
+
+  /// Il percorso scelto resta fermo quando si cambia allievo o si ricarica
+  /// la scheda. Si inizializza una sola volta dalla categoria iscritta, se
+  /// quella categoria è già configurata.
+  bool _categoryLocked = false;
 
   BackofficeRepository get _repo => widget.repository ?? backofficeRepository;
 
@@ -223,7 +230,13 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
       }
       setState(() {
         _view = fresh;
-        _categoryId = fresh.profile.enrolledLicenseCategory;
+        if (!_categoryLocked) {
+          final enrolled = fresh.profile.enrolledLicenseCategory;
+          if (LicenseCatalog.byId(enrolled).isAvailable) {
+            _categoryId = enrolled;
+          }
+          _categoryLocked = true;
+        }
         _detailLoading = false;
       });
     } catch (e, st) {
@@ -265,6 +278,15 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
     final id = _selectedStudentId;
     if (id == null) return;
     await _loadStudentDetail(id, selectionGen: _selectionGen);
+  }
+
+  void _openPracticeRequests() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => const PracticeCycleRequestsAdminPage(),
+      ),
+    );
   }
 
   void _snack(String message) {
@@ -415,8 +437,10 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
               foregroundColor: Colors.white,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
-              title: const Text('Gestione accessi studio'),
-              centerTitle: true,
+              centerTitle: false,
+              titleSpacing: 12,
+              toolbarHeight: 64,
+              title: const SectionAppBarTitle('Accessi studio', logoHeight: 32),
               bottom: showTabs ? _buildTabBar() : null,
             ),
       body: Column(
@@ -426,7 +450,22 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
               color: StudyAccessAdminPage._primaryColor,
               child: _buildTabBar(),
             ),
-          _InternalHeader(textTheme: textTheme),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const Key('practice_cycle_requests_open'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                foregroundColor: AppVisual.ink,
+              ),
+              onPressed: _openPracticeRequests,
+              child: const Text('Richieste nuovo allenamento'),
+            ),
+          ),
           if (_listLoading)
             const Expanded(
               child: Center(
@@ -470,52 +509,57 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
   }
 
   Widget _buildDesktopSplitBody(TextTheme textTheme) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 340,
-          child: _StudentPickerSection(
-            key: const Key('study_access_student_list'),
-            textTheme: textTheme,
-            searchCtrl: _searchCtrl,
-            listLoading: false,
-            listError: null,
-            profiles: _filteredProfiles,
-            allProfilesEmpty: _profiles.isEmpty,
-            selectedProfile: _selectedProfile,
-            selectedStudentId: _selectedStudentId,
-            sidebarMode: true,
-            onRetryList: _loadProfiles,
-            onSelect: (id) => _selectStudent(id),
-            onClearSelection: _clearStudentSelection,
-          ),
-        ),
-        VerticalDivider(
-          width: 1,
-          thickness: 1,
-          color: AppVisual.border.withValues(alpha: 0.85),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_detailLoading) const LinearProgressIndicator(minHeight: 2),
-              if (_detailError != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
-                    'Errore caricamento scheda: $_detailError',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFFC62828),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final listWidth = (constraints.maxWidth * 0.28).clamp(280.0, 320.0);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: listWidth,
+              child: _StudentPickerSection(
+                key: const Key('study_access_student_list'),
+                textTheme: textTheme,
+                searchCtrl: _searchCtrl,
+                listLoading: false,
+                listError: null,
+                profiles: _filteredProfiles,
+                allProfilesEmpty: _profiles.isEmpty,
+                selectedProfile: _selectedProfile,
+                selectedStudentId: _selectedStudentId,
+                sidebarMode: true,
+                onRetryList: _loadProfiles,
+                onSelect: (id) => _selectStudent(id),
+              ),
+            ),
+            VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: AppVisual.border.withValues(alpha: 0.85),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_detailLoading)
+                    const LinearProgressIndicator(minHeight: 2),
+                  if (_detailError != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        'Errore caricamento scheda: $_detailError',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFFC62828),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              Expanded(child: _buildDetailPane(textTheme)),
-            ],
-          ),
-        ),
-      ],
+                  Expanded(child: _buildDetailPane(textTheme)),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -534,7 +578,6 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
         sidebarMode: false,
         onRetryList: _loadProfiles,
         onSelect: (id) => _selectStudent(id),
-        onClearSelection: _clearStudentSelection,
       ),
       if (_detailLoading) const LinearProgressIndicator(minHeight: 2),
       if (_detailError != null)
@@ -609,10 +652,23 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
       return [
         Padding(
           key: const Key('study_access_detail_pane'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           child: _CategoryBar(
             value: _categoryId,
-            onChanged: (v) => setState(() => _categoryId = v!),
+            onChanged: (v) {
+              if (v == null) return;
+              setState(() {
+                _categoryId = v;
+                _categoryLocked = true;
+              });
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: _SelectedStudentSummary(
+            profile: _view!.profile,
+            onChange: _isDesktopSplit ? null : _clearStudentSelection,
           ),
         ),
         Expanded(
@@ -714,53 +770,92 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
   }
 }
 
-class _InternalHeader extends StatelessWidget {
-  const _InternalHeader({required this.textTheme});
+class _SelectedStudentSummary extends StatelessWidget {
+  const _SelectedStudentSummary({required this.profile, this.onChange});
 
-  final TextTheme textTheme;
-
-  static const Color _primaryTint = AppVisual.logoBlue;
-  static const Color _textPrimaryColor = AppVisual.ink;
+  final StudentProfile profile;
+  final VoidCallback? onChange;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _primaryTint.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppVisual.border.withValues(alpha: 0.85)),
+    final phone = profile.phone != null && profile.phone!.trim().isNotEmpty
+        ? InternationalPhoneRules.formatForDisplay(
+            profile.phone,
+            phoneCountryIso2: profile.phoneCountryIso2,
+          )
+        : null;
+    final email = profile.email != null && profile.email!.trim().isNotEmpty
+        ? profile.email!.trim()
+        : null;
+
+    return Material(
+      key: const Key('study_access_selected_student'),
+      color: AppVisual.ivory,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: AppVisual.border.withValues(alpha: 0.72)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.admin_panel_settings_outlined, color: _primaryTint),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Accessi studio — segreteria',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: _textPrimaryColor,
-                    fontWeight: FontWeight.w800,
-                  ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              profile.displayName,
+              style: const TextStyle(
+                fontFamily: 'Helvetica',
+                fontWeight: FontWeight.w700,
+                fontSize: 21,
+                height: 1.2,
+                color: AppVisual.ink,
+              ),
+            ),
+            if (phone != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                phone,
+                style: TextStyle(
+                  fontFamily: 'Helvetica',
+                  fontSize: 15,
+                  height: 1.3,
+                  color: AppVisual.ink.withValues(alpha: 0.9),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Gestisci gli accessi allo studio per l’allievo selezionato: '
-            'schede lezione, quiz esame e ripasso errori.',
-            style: textTheme.bodySmall?.copyWith(
-              color: _textPrimaryColor.withValues(alpha: 0.85),
-              height: 1.4,
-            ),
-          ),
-        ],
+            if (email != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                email,
+                softWrap: true,
+                style: TextStyle(
+                  fontFamily: 'Helvetica',
+                  fontSize: 14,
+                  height: 1.35,
+                  color: AppVisual.ink.withValues(alpha: 0.78),
+                ),
+              ),
+            ],
+            if (onChange != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: onChange,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: AppVisual.logoBlue,
+                  ),
+                  child: const Text('Cambia allievo'),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -780,7 +875,6 @@ class _StudentPickerSection extends StatelessWidget {
     required this.sidebarMode,
     required this.onRetryList,
     required this.onSelect,
-    required this.onClearSelection,
   });
 
   final TextTheme textTheme;
@@ -794,7 +888,6 @@ class _StudentPickerSection extends StatelessWidget {
   final bool sidebarMode;
   final VoidCallback onRetryList;
   final ValueChanged<StudentId> onSelect;
-  final VoidCallback onClearSelection;
 
   static const Color _cardColor = AppVisual.ivory;
   static const Color _textPrimaryColor = AppVisual.ink;
@@ -826,20 +919,9 @@ class _StudentPickerSection extends StatelessWidget {
       );
     }
 
-    // Mobile / narrow: card selezionata + "Cambia allievo" (lista nascosta).
+    // Mobile: con un allievo aperto la scheda sta sotto il selettore percorso.
     if (!sidebarMode && selectedProfile != null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: _StudentAccessCard(
-          profile: selectedProfile!,
-          textTheme: textTheme,
-          selected: true,
-          trailing: TextButton(
-            onPressed: onClearSelection,
-            child: const Text('Cambia allievo'),
-          ),
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     final listBody = profiles.isEmpty
@@ -930,14 +1012,12 @@ class _StudentAccessCard extends StatelessWidget {
     required this.textTheme,
     this.selected = false,
     this.onTap,
-    this.trailing,
   });
 
   final StudentProfile profile;
   final TextTheme textTheme;
   final bool selected;
   final VoidCallback? onTap;
-  final Widget? trailing;
 
   static const Color _cardColor = AppVisual.ivory;
   static const Color _textPrimaryColor = AppVisual.ink;
@@ -945,15 +1025,15 @@ class _StudentAccessCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final contactParts = <String>[
-      if (profile.phone != null && profile.phone!.trim().isNotEmpty)
-        InternationalPhoneRules.formatForDisplay(
-          profile.phone,
-          phoneCountryIso2: profile.phoneCountryIso2,
-        ),
-      if (profile.email != null && profile.email!.trim().isNotEmpty)
-        profile.email!.trim(),
-    ];
+    final phone = profile.phone != null && profile.phone!.trim().isNotEmpty
+        ? InternationalPhoneRules.formatForDisplay(
+            profile.phone,
+            phoneCountryIso2: profile.phoneCountryIso2,
+          )
+        : null;
+    final email = profile.email != null && profile.email!.trim().isNotEmpty
+        ? profile.email!.trim()
+        : null;
     final practiceLabel = _practiceDossierLabel(profile);
 
     final borderColor = selected
@@ -976,46 +1056,51 @@ class _StudentAccessCard extends StatelessWidget {
         hoverColor: _primaryColor.withValues(alpha: 0.06),
         splashColor: _primaryColor.withValues(alpha: 0.10),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: _primaryColor.withValues(alpha: 0.12),
-                foregroundColor: _primaryColor,
-                child: Text(
-                  _initials(profile.displayName),
-                  style: textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       profile.displayName,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                      style: const TextStyle(
+                        fontFamily: 'Helvetica',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16.5,
+                        height: 1.25,
                         color: _textPrimaryColor,
-                        height: 1.2,
                       ),
                     ),
-                    if (contactParts.isNotEmpty) ...[
-                      const SizedBox(height: 6),
+                    if (phone != null) ...[
+                      const SizedBox(height: 4),
                       Text(
-                        contactParts.join(' · '),
-                        style: textTheme.bodyMedium?.copyWith(
+                        phone,
+                        style: TextStyle(
+                          fontFamily: 'Helvetica',
+                          fontSize: 14,
+                          height: 1.3,
+                          color: _textPrimaryColor.withValues(alpha: 0.88),
+                        ),
+                      ),
+                    ],
+                    if (email != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        email,
+                        softWrap: true,
+                        style: TextStyle(
+                          fontFamily: 'Helvetica',
+                          fontSize: 13.5,
+                          height: 1.3,
                           color: _textPrimaryColor.withValues(alpha: 0.78),
-                          height: 1.35,
                         ),
                       ),
                     ],
                     if (practiceLabel != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _PracticeDossierBadge(
                         label: practiceLabel,
                         textTheme: textTheme,
@@ -1024,10 +1109,7 @@ class _StudentAccessCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ] else if (onTap != null) ...[
+              if (onTap != null) ...[
                 const SizedBox(width: 4),
                 Icon(
                   Icons.chevron_right_rounded,
@@ -1050,16 +1132,6 @@ class _StudentAccessCard extends StatelessWidget {
       default:
         return null;
     }
-  }
-
-  static String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) {
-      return parts.first.characters.take(2).toString().toUpperCase();
-    }
-    return '${parts.first.characters.first}${parts.last.characters.first}'
-        .toUpperCase();
   }
 }
 
@@ -1115,20 +1187,21 @@ class _CategoryBar extends StatelessWidget {
         child: DropdownButton<LicenseCategoryId>(
           isExpanded: true,
           value: value,
-          items: LicenseCatalog.all
-              .map(
-                (c) => DropdownMenuItem(
+          items: [
+            for (final c in LicenseCatalog.all)
+              if (c.isAvailable)
+                DropdownMenuItem(
                   value: c.id,
                   child: Text(
                     c.name,
                     style: textTheme.bodyMedium?.copyWith(
                       color: _textPrimaryColor,
                       fontWeight: FontWeight.w600,
+                      fontSize: 15,
                     ),
                   ),
                 ),
-              )
-              .toList(),
+          ],
           onChanged: onChanged,
         ),
       ),
