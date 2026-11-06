@@ -27,7 +27,7 @@ class PracticeReviewPlayerPage extends StatefulWidget {
 
 class _PracticeReviewPlayerPageState extends State<PracticeReviewPlayerPage> {
   late final String _submissionId = generateMultiTopicUuid();
-  late List<QuizAnswerOption?> _answers = List<QuizAnswerOption?>.filled(
+  late final List<QuizAnswerOption?> _answers = List<QuizAnswerOption?>.filled(
     widget.questions.length,
     null,
   );
