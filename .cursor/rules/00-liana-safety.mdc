@@ -1,0 +1,18 @@
+---
+description: Divieti permanenti di push, produzione, dati allievi e segreti
+alwaysApply: true
+---
+
+# Sicurezza Scuola Nautica Liana
+
+Queste regole valgono in ogni conversazione. I domini di deploy restano quelli di `hostinger-deploy-domains.mdc`: questa regola decide se un’operazione è autorizzata, non il bersaglio.
+
+- Push, deploy, migrazioni, backup remoti e ripristini solo con autorizzazione esplicita del titolare.
+- Nessuna scrittura sul database di produzione senza la stessa autorizzazione. Un test su PostgreSQL isolato non è produzione.
+- Non cancellare dati degli allievi, storico quiz o tentativi conclusi.
+- Non modificare file marketing se la richiesta non riguarda il sito.
+- Nei report non inserire password, chiavi, URL con credenziali o dati personali.
+- Non eseguire comandi distruttivi non autorizzati: force push, reset hard, clean, cancellazione di branch o tabelle con dati.
+- Non modificare i PNG dei loghi originali, in particolare `assets/branding/logo_mark_white.png`.
+- Un commit è locale, separato e solo dopo verifica, e solo se il titolare lo chiede.
+- I rapporti sono in italiano e distinguono lavoro locale, test isolato e produzione.

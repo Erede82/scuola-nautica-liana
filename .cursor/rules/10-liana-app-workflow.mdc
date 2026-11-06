@@ -1,0 +1,21 @@
+---
+description: >-
+  Flusso dell'app Flutter e Supabase. Non usarla per una richiesta esplicita
+  sul sito marketing.
+alwaysApply: false
+---
+
+# Flusso app Scuola Nautica Liana
+
+Il coordinatore è la conversazione principale. I subagenti `.cursor/agents/` riportano a lui e non aprono chat proprie.
+
+1. Capire la richiesta e i moduli coinvolti prima di modificare.
+2. Chiamare `liana-db-guard` se il lavoro tocca Supabase, migrazioni, RLS, quiz o studenti.
+3. Chiamare `liana-flutter-reviewer` se il lavoro tocca layout, navigazione o leggibilità.
+4. Implementare in locale solo ciò che è stato chiesto. Un solo autore alla volta sugli stessi file.
+5. Eseguire i test adeguati al cambiamento.
+6. Chiamare `liana-qa-reviewer` prima di dichiarare conclusa una modifica o un commit.
+7. Consegnare un unico report in italiano.
+8. Creare il commit locale solo dopo la verifica e solo se è stato richiesto.
+
+Una correzione piccola e locale non richiede tutti i subagenti. Una domanda sul sito marketing non segue questo flusso. Push, deploy e database di produzione restano fuori finché il titolare non li autorizza.
