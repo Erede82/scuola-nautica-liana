@@ -39,6 +39,7 @@ void main() {
           correct: false,
           at: DateTime.utc(2026, 1, 1),
           origin: 'lesson',
+          eventId: 'lesson-1',
         ),
         VerifiablePracticeAnswer(
           questionId: 'q1',
@@ -46,6 +47,7 @@ void main() {
           correct: false,
           at: DateTime.utc(2026, 1, 2),
           origin: 'lesson',
+          eventId: 'lesson-2',
         ),
         VerifiablePracticeAnswer(
           questionId: 'q2',
@@ -56,16 +58,17 @@ void main() {
         ),
       ],
     );
-    expect(merged, hasLength(1));
-    expect(merged.single.questionId, 'q1');
-    expect(merged.single.wrongCount, 2);
-    expect(merged.single.source, 'lesson');
-    expect(merged.single.isActive, isTrue);
+    expect(merged.items, hasLength(1));
+    expect(merged.items.single.questionId, 'q1');
+    expect(merged.items.single.wrongCount, 2);
+    expect(merged.items.single.source, 'lesson');
+    expect(merged.items.single.isActive, isTrue);
 
     final again = mergeVerifiableReviewAnswers(
       studentId: 'ada',
       cycleId: 'c1',
-      existing: merged,
+      existing: merged.items,
+      importedEventIds: merged.importedEventIds,
       answers: [
         VerifiablePracticeAnswer(
           questionId: 'q1',
@@ -73,10 +76,30 @@ void main() {
           correct: false,
           at: DateTime.utc(2026, 2, 1),
           origin: 'lesson',
+          eventId: 'lesson-3',
         ),
       ],
     );
-    expect(again.single.wrongCount, 2);
+    expect(again.items.single.wrongCount, 3);
+    expect(again.items.single.isActive, isTrue);
+
+    final repeated = mergeVerifiableReviewAnswers(
+      studentId: 'ada',
+      cycleId: 'c1',
+      existing: again.items,
+      importedEventIds: again.importedEventIds,
+      answers: [
+        VerifiablePracticeAnswer(
+          questionId: 'q1',
+          topic: 2,
+          correct: false,
+          at: DateTime.utc(2026, 2, 1),
+          origin: 'lesson',
+          eventId: 'lesson-3',
+        ),
+      ],
+    );
+    expect(repeated.items.single.wrongCount, 3);
   });
 
   test(
@@ -103,14 +126,42 @@ void main() {
           ),
         ],
       );
-      expect(merged.single.status, PracticeReviewStatus.recovered);
+      expect(merged.items.single.status, PracticeReviewStatus.recovered);
       expect(
         buildReviewSheet(
           pool: [_q('q1', 2)],
-          activeItems: merged,
+          activeItems: merged.items,
           questionsPerSheet: 20,
         ),
         isEmpty,
+      );
+      final recoveredAt = merged.items.single.recoveredAt;
+      final reopened = mergeVerifiableReviewAnswers(
+        studentId: 'ada',
+        cycleId: 'c1',
+        existing: merged.items,
+        importedEventIds: merged.importedEventIds,
+        answers: [
+          VerifiablePracticeAnswer(
+            questionId: 'q1',
+            topic: 2,
+            correct: false,
+            at: DateTime.utc(2026, 3, 1),
+            origin: 'lesson',
+            eventId: 'lesson-after-recovery',
+          ),
+        ],
+      );
+      expect(reopened.items.single.isActive, isTrue);
+      expect(reopened.items.single.wrongCount, 2);
+      expect(reopened.items.single.recoveredAt, recoveredAt);
+      expect(
+        buildReviewSheet(
+          pool: [_q('q1', 2), _q('q1', 2)],
+          activeItems: reopened.items,
+          questionsPerSheet: 20,
+        ),
+        hasLength(1),
       );
     },
   );

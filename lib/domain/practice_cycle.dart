@@ -206,6 +206,7 @@ PracticeReviewItem _bumpReview({
     wrongCount: (previous?.wrongCount ?? 0) + 1,
     lastWrongAt: at,
     status: PracticeReviewStatus.active,
+    recoveredAt: previous?.recoveredAt,
     source: previous == null
         ? 'multischeda'
         : (previous.source == 'lesson' ? 'both' : previous.source),
@@ -254,6 +255,7 @@ PracticeCycleSnapshot recordReviewAnswer({
           wrongCount: item.wrongCount + 1,
           lastWrongAt: at,
           status: PracticeReviewStatus.active,
+          recoveredAt: item.recoveredAt,
           source: item.source,
         ),
       );
@@ -379,6 +381,7 @@ class VerifiablePracticeAnswer {
     required this.correct,
     required this.at,
     required this.origin,
+    this.eventId,
   });
 
   final String questionId;
@@ -388,48 +391,111 @@ class VerifiablePracticeAnswer {
 
   /// `lesson` oppure `multischeda`.
   final String origin;
+
+  /// Identità stabile dell'evento. Lo stesso id non viene contato due volte.
+  final String? eventId;
 }
 
-/// Una riga per domanda. Le risposte già presenti non vengono riconteggiate.
-List<PracticeReviewItem> mergeVerifiableReviewAnswers({
+class PracticeReviewMerge {
+  const PracticeReviewMerge({
+    required this.items,
+    required this.importedEventIds,
+  });
+
+  final List<PracticeReviewItem> items;
+  final Set<String> importedEventIds;
+}
+
+String _eventIdentity(VerifiablePracticeAnswer answer) {
+  final explicit = answer.eventId?.trim() ?? '';
+  if (explicit.isNotEmpty) return explicit;
+  return '${answer.origin}|${answer.questionId.trim()}|'
+      '${answer.at.toUtc().toIso8601String()}|${answer.correct}';
+}
+
+String _combineSource(String current, Set<String> origins) {
+  final hasLesson =
+      current == 'lesson' || current == 'both' || origins.contains('lesson');
+  final hasMulti =
+      current == 'multischeda' ||
+      current == 'both' ||
+      origins.contains('multischeda');
+  if (hasLesson && hasMulti) return 'both';
+  if (hasLesson) return 'lesson';
+  return 'multischeda';
+}
+
+/// Una riga per domanda. Ogni [VerifiablePracticeAnswer.eventId] entra una sola volta.
+/// Un errore nuovo, anche dopo un recupero, riapre la coda e aumenta il conteggio.
+PracticeReviewMerge mergeVerifiableReviewAnswers({
   required String studentId,
   required String cycleId,
   required List<PracticeReviewItem> existing,
   required List<VerifiablePracticeAnswer> answers,
+  Set<String> importedEventIds = const {},
 }) {
-  final grouped = <String, List<VerifiablePracticeAnswer>>{};
+  final seen = {...importedEventIds};
+  final fresh = <String, List<VerifiablePracticeAnswer>>{};
   for (final answer in answers) {
     final id = answer.questionId.trim();
     if (id.isEmpty) continue;
-    grouped.putIfAbsent(id, () => []).add(answer);
+    final eventId = _eventIdentity(answer);
+    if (!seen.add(eventId)) continue;
+    fresh.putIfAbsent(id, () => []).add(answer);
   }
   final byId = <String, PracticeReviewItem>{
     for (final item in existing)
       if (item.cycleId == cycleId) item.questionId: item,
   };
-  for (final entry in grouped.entries) {
-    if (byId.containsKey(entry.key)) continue;
-    final rows = [...entry.value]..sort((a, b) => a.at.compareTo(b.at));
+  for (final entry in fresh.entries) {
+    final rows = [...entry.value]
+      ..sort((a, b) {
+        final byTime = a.at.compareTo(b.at);
+        if (byTime != 0) return byTime;
+        return _eventIdentity(a).compareTo(_eventIdentity(b));
+      });
     final wrongs = rows.where((row) => !row.correct).toList(growable: false);
-    if (wrongs.isEmpty) continue;
     final latest = rows.last;
-    final origin = rows.map((row) => row.origin).toSet();
-    final source = origin.length > 1
-        ? 'both'
-        : (origin.single == 'lesson' ? 'lesson' : 'multischeda');
+    final origins = rows.map((row) => row.origin).toSet();
+    final previous = byId[entry.key];
+    if (previous == null) {
+      if (wrongs.isEmpty) continue;
+      byId[entry.key] = PracticeReviewItem(
+        studentId: studentId,
+        questionId: entry.key,
+        topic: wrongs.last.topic,
+        cycleId: cycleId,
+        wrongCount: wrongs.length,
+        lastWrongAt: wrongs.last.at,
+        status: latest.correct
+            ? PracticeReviewStatus.recovered
+            : PracticeReviewStatus.active,
+        recoveredAt: latest.correct ? latest.at : null,
+        source: _combineSource('', origins),
+      );
+      continue;
+    }
+    if (wrongs.isEmpty) continue;
     byId[entry.key] = PracticeReviewItem(
-      studentId: studentId,
-      questionId: entry.key,
-      topic: wrongs.last.topic,
-      cycleId: cycleId,
-      wrongCount: wrongs.length,
-      lastWrongAt: wrongs.last.at,
+      studentId: previous.studentId,
+      questionId: previous.questionId,
+      topic: wrongs.isEmpty ? previous.topic : wrongs.last.topic,
+      cycleId: previous.cycleId,
+      wrongCount: previous.wrongCount + wrongs.length,
+      lastWrongAt: wrongs.isEmpty
+          ? previous.lastWrongAt
+          : (wrongs.last.at.isAfter(previous.lastWrongAt)
+                ? wrongs.last.at
+                : previous.lastWrongAt),
       status: latest.correct
           ? PracticeReviewStatus.recovered
           : PracticeReviewStatus.active,
-      recoveredAt: latest.correct ? latest.at : null,
-      source: source,
+      recoveredAt: latest.correct ? latest.at : previous.recoveredAt,
+      source: _combineSource(previous.source, origins),
     );
   }
-  return byId.values.toList(growable: false);
+  return PracticeReviewMerge(
+    items: byId.values.toList(),
+    importedEventIds: seen,
+  );
 }

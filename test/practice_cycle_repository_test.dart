@@ -282,6 +282,61 @@ void main() {
     },
   );
 
+  test(
+    'un errore lezione dopo il recupero riapre la coda una sola volta',
+    () async {
+      final store = PracticeCycleMemoryStore();
+      final lessons = <VerifiablePracticeAnswer>[
+        VerifiablePracticeAnswer(
+          questionId: 'q1',
+          topic: 2,
+          correct: false,
+          at: DateTime.utc(2026, 3, 1),
+          origin: 'lesson',
+          eventId: 'lesson-1',
+        ),
+      ];
+      final ada = _student(store, bank: const {'q1'}, lessons: lessons);
+      final opened = await ada.load(category: LicenseCategoryId.motore);
+      expect(opened.reviewItems.single.isActive, isTrue);
+      expect(opened.reviewItems.single.wrongCount, 1);
+
+      final recovered = await ada.recordReview(
+        category: LicenseCategoryId.motore,
+        submissionId: 'review-1',
+        answers: [_answer('q1', 'A')],
+      );
+      expect(recovered.reviewItems.single.isActive, isFalse);
+      final recoveredAt = recovered.reviewItems.single.recoveredAt;
+
+      lessons.add(
+        VerifiablePracticeAnswer(
+          questionId: 'q1',
+          topic: 2,
+          correct: false,
+          at: DateTime.utc(2026, 4, 1),
+          origin: 'lesson',
+          eventId: 'lesson-2',
+        ),
+      );
+      final reopened = await ada.load(category: LicenseCategoryId.motore);
+      expect(reopened.reviewItems.single.isActive, isTrue);
+      expect(reopened.reviewItems.single.wrongCount, 2);
+      expect(reopened.reviewItems.single.recoveredAt, recoveredAt);
+      expect(reopened.reviewItems, hasLength(1));
+
+      final again = await PracticeCycleRepositoryMemory(
+        store: store,
+        studentId: 'ada',
+        bankQuestionIds: const {'q1'},
+        correctOptionByQuestionId: const {'q1': 'A'},
+        lessonAnswers: lessons,
+      ).load(category: LicenseCategoryId.motore);
+      expect(again.reviewItems.single.wrongCount, 2);
+      expect(again.reviewItems.single.isActive, isTrue);
+    },
+  );
+
   test('senza archivio il repository non conferma nulla', () async {
     const repo = PracticeCycleRepositoryUnavailable();
     await expectLater(
@@ -310,6 +365,8 @@ void main() {
     expect(sql, contains("status = 'pending'"));
     expect(sql, contains('ON CONFLICT DO NOTHING'));
     expect(sql, contains('practice_recorded_submissions'));
+    expect(sql, contains('practice_imported_events'));
+    expect(sql, contains("SET search_path = ''"));
     expect(sql, isNot(contains('DELETE FROM public.quiz_results')));
     expect(sql, isNot(contains('DELETE FROM public.exam_quiz_attempts')));
     expect(sql, isNot(contains('INSERT INTO public.questions')));

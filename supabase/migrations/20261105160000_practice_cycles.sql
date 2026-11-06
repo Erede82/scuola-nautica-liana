@@ -11,6 +11,7 @@
 --   DROP FUNCTION IF EXISTS public.record_practice_review(text, uuid, jsonb);
 --   DROP FUNCTION IF EXISTS public.record_practice_sheet(text, uuid, jsonb);
 --   DROP FUNCTION IF EXISTS public.fetch_practice_cycle_state(text);
+--   DROP TABLE IF EXISTS public.practice_imported_events;
 --   DROP TABLE IF EXISTS public.practice_recorded_submissions;
 --   DROP TABLE IF EXISTS public.practice_cycle_requests;
 --   DROP TABLE IF EXISTS public.practice_review_items;
@@ -80,11 +81,20 @@ CREATE TABLE IF NOT EXISTS public.practice_recorded_submissions (
   PRIMARY KEY (cycle_id, submission_id)
 );
 
+-- Identità stabile di un evento già importato (scheda lezione).
+-- Non contiene il testo della risposta: solo ciclo e chiave dell'evento.
+CREATE TABLE IF NOT EXISTS public.practice_imported_events (
+  cycle_id uuid NOT NULL REFERENCES public.practice_cycles (id) ON DELETE RESTRICT,
+  event_key text NOT NULL,
+  PRIMARY KEY (cycle_id, event_key)
+);
+
 ALTER TABLE public.practice_cycles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.practice_question_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.practice_review_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.practice_cycle_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.practice_recorded_submissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.practice_imported_events ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY practice_cycles_own_read ON public.practice_cycles
   FOR SELECT USING (student_id = auth.uid() OR public.is_school_staff());
@@ -104,6 +114,15 @@ CREATE POLICY practice_review_own_read ON public.practice_review_items
 CREATE POLICY practice_requests_read ON public.practice_cycle_requests
   FOR SELECT USING (student_id = auth.uid() OR public.is_school_staff());
 
+CREATE POLICY practice_imported_events_own_read ON public.practice_imported_events
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.practice_cycles c
+      WHERE c.id = cycle_id
+        AND (c.student_id = auth.uid() OR public.is_school_staff())
+    )
+  );
+
 CREATE POLICY practice_submissions_own_read ON public.practice_recorded_submissions
   FOR SELECT USING (
     EXISTS (
@@ -119,16 +138,19 @@ REVOKE ALL ON TABLE public.practice_question_progress FROM PUBLIC;
 REVOKE ALL ON TABLE public.practice_review_items FROM PUBLIC;
 REVOKE ALL ON TABLE public.practice_cycle_requests FROM PUBLIC;
 REVOKE ALL ON TABLE public.practice_recorded_submissions FROM PUBLIC;
+REVOKE ALL ON TABLE public.practice_imported_events FROM PUBLIC;
 GRANT SELECT ON TABLE public.practice_cycles TO authenticated;
 GRANT SELECT ON TABLE public.practice_question_progress TO authenticated;
 GRANT SELECT ON TABLE public.practice_review_items TO authenticated;
 GRANT SELECT ON TABLE public.practice_cycle_requests TO authenticated;
 GRANT SELECT ON TABLE public.practice_recorded_submissions TO authenticated;
+GRANT SELECT ON TABLE public.practice_imported_events TO authenticated;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.practice_cycles FROM authenticated;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.practice_question_progress FROM authenticated;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.practice_review_items FROM authenticated;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.practice_cycle_requests FROM authenticated;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.practice_recorded_submissions FROM authenticated;
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.practice_imported_events FROM authenticated;
 
 CREATE OR REPLACE FUNCTION public.fetch_practice_cycle_state(
   p_license_category text
@@ -136,7 +158,7 @@ CREATE OR REPLACE FUNCTION public.fetch_practice_cycle_state(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -252,77 +274,107 @@ BEGIN
     WHERE id = v_cycle;
   END IF;
 
-  -- Errori delle schede lezione con opzione registrata. Il watermark evita i doppi conteggi.
-  INSERT INTO public.practice_review_items (
-    cycle_id, question_id, student_id, topic, wrong_count,
-    last_wrong_at, status, recovered_at, source
-  )
-  SELECT v_cycle,
-         w.question_id,
-         v_uid,
-         w.topic,
-         w.wrong_count,
-         w.last_wrong_at,
-         CASE WHEN l.is_correct THEN 'recovered' ELSE 'active' END,
-         CASE WHEN l.is_correct THEN l.at ELSE NULL END,
-         'lesson'
-  FROM (
-    SELECT a.question_id,
+  -- Schede lezione: solo eventi successivi al watermark, identificati da
+  -- quiz_result_id + question_id. Un evento già importato non incrementa di nuovo.
+  WITH candidate AS (
+    SELECT a.quiz_result_id,
+           a.question_id,
            COALESCE(q.lesson_number, s.lesson_number, 0) AS topic,
-           count(*) AS wrong_count,
-           max(COALESCE(a.answered_at, r.completed_at)) AS last_wrong_at
+           COALESCE(a.answered_at, r.completed_at) AS at,
+           a.is_correct,
+           ('lesson:' || a.quiz_result_id::text || ':' || a.question_id::text) AS event_key
     FROM public.quiz_attempt_answers a
-    JOIN public.quiz_results r ON r.id = a.quiz_result_id AND r.user_id = v_uid
+    JOIN public.quiz_results r
+      ON r.id = a.quiz_result_id AND r.user_id = v_uid
     JOIN public.quiz_sets s ON s.id = r.quiz_set_id
     JOIN public.questions q ON q.id = a.question_id
     WHERE a.user_id = v_uid
       AND s.kind = 'lesson'
       AND s.license_category = p_license_category
       AND a.selected_option IS NOT NULL
-      AND btrim(a.selected_option) <> ''
-      AND a.is_correct = false
-      AND COALESCE(a.answered_at, r.completed_at) >
+      AND btrim(a.selected_option::text) <> ''
+      AND (
+        COALESCE(a.answered_at, r.completed_at) >
           COALESCE(v_synced, '-infinity'::timestamptz)
-    GROUP BY a.question_id, COALESCE(q.lesson_number, s.lesson_number, 0)
-  ) w
-  JOIN (
-    SELECT DISTINCT ON (a.question_id)
-           a.question_id,
-           a.is_correct,
-           COALESCE(a.answered_at, r.completed_at) AS at
-    FROM public.quiz_attempt_answers a
-    JOIN public.quiz_results r ON r.id = a.quiz_result_id AND r.user_id = v_uid
-    JOIN public.quiz_sets s ON s.id = r.quiz_set_id
-    WHERE a.user_id = v_uid
-      AND s.kind = 'lesson'
-      AND s.license_category = p_license_category
-      AND a.selected_option IS NOT NULL
-      AND btrim(a.selected_option) <> ''
-    ORDER BY a.question_id, COALESCE(a.answered_at, r.completed_at) DESC
-  ) l ON l.question_id = w.question_id
-  ON CONFLICT DO NOTHING;
-
-  UPDATE public.practice_review_items i
-  SET source = 'both'
-  WHERE i.cycle_id = v_cycle
-    AND i.source = 'multischeda'
-    AND EXISTS (
-      SELECT 1
-      FROM public.quiz_attempt_answers a
-      JOIN public.quiz_results r ON r.id = a.quiz_result_id AND r.user_id = v_uid
-      JOIN public.quiz_sets s ON s.id = r.quiz_set_id
-      WHERE a.user_id = v_uid
-        AND a.question_id = i.question_id
-        AND s.kind = 'lesson'
-        AND s.license_category = p_license_category
-        AND a.selected_option IS NOT NULL
-        AND btrim(a.selected_option) <> ''
-        AND a.is_correct = false
+        OR (
+          v_synced IS NOT NULL
+          AND COALESCE(a.answered_at, r.completed_at) = v_synced
+          AND NOT EXISTS (
+            SELECT 1
+            FROM public.practice_imported_events e
+            WHERE e.cycle_id = v_cycle
+              AND e.event_key =
+                ('lesson:' || a.quiz_result_id::text || ':' || a.question_id::text)
+          )
+        )
+      )
+  ),
+  fresh AS (
+    INSERT INTO public.practice_imported_events (cycle_id, event_key)
+    SELECT v_cycle, c.event_key
+    FROM candidate c
+    ON CONFLICT DO NOTHING
+    RETURNING event_key
+  ),
+  applied AS (
+    SELECT c.*
+    FROM candidate c
+    JOIN fresh f ON f.event_key = c.event_key
+  ),
+  per_question AS (
+    SELECT question_id,
+           (array_agg(topic ORDER BY at DESC, quiz_result_id DESC))[1] AS topic,
+           (count(*) FILTER (WHERE is_correct = false))::integer AS new_wrongs,
+           max(at) FILTER (WHERE is_correct = false) AS last_wrong_at,
+           (array_agg(is_correct ORDER BY at DESC, quiz_result_id DESC))[1]
+             AS latest_correct,
+           (array_agg(at ORDER BY at DESC, quiz_result_id DESC))[1] AS latest_at
+    FROM applied
+    GROUP BY question_id
+  ),
+  upserted AS (
+    INSERT INTO public.practice_review_items (
+      cycle_id, question_id, student_id, topic, wrong_count,
+      last_wrong_at, status, recovered_at, source
+    )
+    SELECT v_cycle,
+           p.question_id,
+           v_uid,
+           p.topic,
+           p.new_wrongs,
+           p.last_wrong_at,
+           CASE WHEN p.latest_correct THEN 'recovered' ELSE 'active' END,
+           CASE WHEN p.latest_correct THEN p.latest_at ELSE NULL END,
+           'lesson'
+    FROM per_question p
+    WHERE p.new_wrongs > 0
+    ON CONFLICT (cycle_id, question_id) DO UPDATE
+    SET wrong_count = public.practice_review_items.wrong_count + EXCLUDED.wrong_count,
+        last_wrong_at = GREATEST(
+          public.practice_review_items.last_wrong_at,
+          EXCLUDED.last_wrong_at
+        ),
+        status = EXCLUDED.status,
+        recovered_at = CASE
+          WHEN EXCLUDED.status = 'recovered' THEN EXCLUDED.recovered_at
+          ELSE public.practice_review_items.recovered_at
+        END,
+        source = CASE
+          WHEN public.practice_review_items.source = 'lesson' THEN 'lesson'
+          ELSE 'both'
+        END
+    RETURNING question_id
+  )
+  UPDATE public.practice_cycles c
+  SET lesson_review_synced_at = (
+    SELECT max(candidate.at) FROM candidate
+  )
+  WHERE c.id = v_cycle
+    AND EXISTS (SELECT 1 FROM fresh)
+    AND (
+      EXISTS (SELECT 1 FROM upserted)
+      OR EXISTS (SELECT 1 FROM per_question WHERE new_wrongs = 0)
     );
-
-  UPDATE public.practice_cycles
-  SET lesson_review_synced_at = now()
-  WHERE id = v_cycle;
 
   RETURN jsonb_build_object(
     'cycle_id', v_cycle,
@@ -366,7 +418,7 @@ CREATE OR REPLACE FUNCTION public.record_practice_sheet(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -439,7 +491,6 @@ BEGIN
       SET wrong_count = public.practice_review_items.wrong_count + 1,
           last_wrong_at = now(),
           status = 'active',
-          recovered_at = NULL,
           source = CASE
             WHEN public.practice_review_items.source = 'lesson' THEN 'both'
             ELSE public.practice_review_items.source
@@ -459,7 +510,7 @@ CREATE OR REPLACE FUNCTION public.record_practice_review(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -524,8 +575,7 @@ BEGIN
       UPDATE public.practice_review_items
       SET status = 'active',
           wrong_count = wrong_count + 1,
-          last_wrong_at = now(),
-          recovered_at = NULL
+          last_wrong_at = now()
       WHERE cycle_id = v_cycle
         AND question_id = v_qid
         AND status = 'active';
@@ -542,7 +592,7 @@ CREATE OR REPLACE FUNCTION public.request_new_practice_cycle(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -624,7 +674,7 @@ CREATE OR REPLACE FUNCTION public.activate_practice_cycle(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_request uuid;
@@ -665,9 +715,10 @@ BEGIN
     AND closed_at IS NULL;
 
   INSERT INTO public.practice_cycles (
-    student_id, license_category, opened_by, previous_cycle_id
+    student_id, license_category, opened_by, previous_cycle_id,
+    lesson_review_synced_at
   ) VALUES (
-    p_student_id, p_license_category, auth.uid(), v_current
+    p_student_id, p_license_category, auth.uid(), v_current, now()
   )
   RETURNING id INTO v_next;
 
@@ -695,7 +746,7 @@ CREATE OR REPLACE FUNCTION public.reject_practice_cycle_request(
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_status text;
@@ -727,7 +778,7 @@ CREATE OR REPLACE FUNCTION public.list_practice_cycle_requests()
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_school_staff() THEN
@@ -792,6 +843,7 @@ BEGIN
     REVOKE ALL ON TABLE public.practice_review_items FROM anon;
     REVOKE ALL ON TABLE public.practice_cycle_requests FROM anon;
     REVOKE ALL ON TABLE public.practice_recorded_submissions FROM anon;
+    REVOKE ALL ON TABLE public.practice_imported_events FROM anon;
     REVOKE ALL ON FUNCTION public.fetch_practice_cycle_state(text) FROM anon;
     REVOKE ALL ON FUNCTION public.record_practice_sheet(text, uuid, jsonb) FROM anon;
     REVOKE ALL ON FUNCTION public.record_practice_review(text, uuid, jsonb) FROM anon;

@@ -203,7 +203,8 @@ class _StoredCycle {
     this.previousCycleId,
   }) : completedQuestionIds = completedQuestionIds ?? <String>{},
        reviewItems = reviewItems ?? <PracticeReviewItem>[],
-       submissions = <String>{};
+       submissions = <String>{},
+       importedLessonEventIds = <String>{};
 
   final String id;
   final String studentId;
@@ -211,6 +212,7 @@ class _StoredCycle {
   final Set<String> completedQuestionIds;
   final List<PracticeReviewItem> reviewItems;
   final Set<String> submissions;
+  final Set<String> importedLessonEventIds;
   final String? previousCycleId;
   bool reconciled = false;
   String? requestId;
@@ -276,26 +278,37 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
   _StoredCycle _open(String category) {
     final key = PracticeCycleMemoryStore.key(studentId, category);
     final existing = store.open[key];
-    if (existing != null) return existing;
+    if (existing != null) {
+      _syncLessons(existing);
+      return existing;
+    }
     final created = _StoredCycle(
       id: store.nextId('cycle'),
       studentId: studentId,
       licenseCategory: category,
       completedQuestionIds: {..._seedCompleted},
     );
-    if (lessonAnswers.isNotEmpty) {
-      created.reviewItems.addAll(
-        mergeVerifiableReviewAnswers(
-          studentId: studentId,
-          cycleId: created.id,
-          existing: const [],
-          answers: lessonAnswers,
-        ),
-      );
-    }
     created.reconciled = true;
     store.open[key] = created;
+    _syncLessons(created);
     return created;
+  }
+
+  void _syncLessons(_StoredCycle cycle) {
+    if (lessonAnswers.isEmpty) return;
+    final merged = mergeVerifiableReviewAnswers(
+      studentId: studentId,
+      cycleId: cycle.id,
+      existing: cycle.reviewItems,
+      answers: lessonAnswers,
+      importedEventIds: cycle.importedLessonEventIds,
+    );
+    cycle.reviewItems
+      ..clear()
+      ..addAll(merged.items);
+    cycle.importedLessonEventIds
+      ..clear()
+      ..addAll(merged.importedEventIds);
   }
 
   PracticeCycleState _state(_StoredCycle cycle) {
@@ -502,13 +515,28 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     }
     current.requestStatus = 'approved';
     store.closed[current.id] = current;
+    final nextId = store.nextId('cycle');
     final next = _StoredCycle(
-      id: store.nextId('cycle'),
+      id: nextId,
       studentId: studentId,
       licenseCategory: licenseCategory,
-      reviewItems: List<PracticeReviewItem>.from(current.reviewItems),
+      reviewItems: [
+        for (final item in current.reviewItems)
+          PracticeReviewItem(
+            studentId: item.studentId,
+            questionId: item.questionId,
+            topic: item.topic,
+            cycleId: nextId,
+            wrongCount: item.wrongCount,
+            lastWrongAt: item.lastWrongAt,
+            status: item.status,
+            recoveredAt: item.recoveredAt,
+            source: item.source,
+          ),
+      ],
       previousCycleId: current.id,
     );
+    next.importedLessonEventIds.addAll(current.importedLessonEventIds);
     next.reconciled = true;
     store.open[key] = next;
     return next.id;
