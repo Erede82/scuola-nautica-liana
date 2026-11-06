@@ -1,0 +1,122 @@
+---
+description: Hostinger deploy — regole definitive app vs marketing
+alwaysApply: true
+---
+
+# HOSTINGER DEPLOY — REGOLE DEFINITIVE
+
+## DOMINI
+
+| Target | Domain | Document root | Contenuto |
+|--------|--------|---------------|-----------|
+| **Flutter app** | `app.autoscuolaliana.it` | `.../public_html/app` | Package Flutter web (`build/deploy/app-<VERSION>-<COMMIT>.zip`) |
+| **Marketing** | `autoscuolaliana.it` | `.../public_html` | Sito marketing (`marketing/sito-liana`) |
+
+Hosting account username (MCP): `u393875765`
+
+**MAI** deployare il package Flutter contro `autoscuolaliana.it`.  
+**MAI** deployare il sito marketing contro `app.autoscuolaliana.it`.
+
+Se l’intent (app vs marketing) è ambiguo: **chiedere** prima di qualsiasi upload/deploy.
+
+---
+
+## PRIMA DEL DEPLOY
+
+1. Verificare git HEAD / `origin/main` (commit del package allineato a quanto si intende pubblicare).
+2. Verificare package name e SHA256 del file in `build/deploy/`.
+3. Leggere live `https://app.autoscuolaliana.it/version.json` (baseline pre-deploy).
+4. Confermare target domain esatto (`app.autoscuolaliana.it` oppure `autoscuolaliana.it`).
+5. Verificare che il package contenga `version.json` corretto (`app_version` + `commit`).
+6. Verificare disponibilità rollback/backup Hostinger.  
+   Se non esiste rollback automatico: creare/preservare un backup della release live (es. ZIP della release corrente già presente in document root, o copia esplicita) **prima** di sovrascrivere.
+
+Non procedere al deploy se uno di questi check fallisce.
+
+---
+
+## DEPLOY APP FLUTTER
+
+1. Usare Hostinger MCP.
+2. Upload TUS del package verificato.
+3. Target esclusivo: `app.autoscuolaliana.it`.
+4. Deploy `hosting_websites_deploy-static-site-archive`.
+5. Non toccare `autoscuolaliana.it`.
+
+### Flusso MCP (verificato)
+
+1. `hosting_files_generate-upload-url`  
+   `username=u393875765`, `domain=app.autoscuolaliana.it`
+2. TUS upload del ZIP come `app-<VERSION>-<COMMIT>.zip` nella document root del subdomain app
+3. `hosting_websites_deploy-static-site-archive`  
+   `username=u393875765`, `domain=app.autoscuolaliana.it`,  
+   `archive_path=app-<VERSION>-<COMMIT>.zip`
+
+### TUS (dettaglio tecnico)
+
+Credentials da `hosting_files_generate-upload-url`: `url`, `auth_key`, `rest_auth_key`.
+
+```bash
+FILE=build/deploy/app-<VERSION>-<COMMIT>.zip
+SIZE=$(stat -f%z "$FILE")   # Linux: stat -c%s
+DEST=$(basename "$FILE")
+# url: https://srvNNNN-files.hstgr.io/rest/<id>/api/tus
+
+curl --http1.1 -X POST "${url}/${DEST}?override=true" \
+  -H "X-Auth: ${auth_key}" \
+  -H "X-Auth-Rest: ${rest_auth_key}" \
+  -H "Tus-Resumable: 1.0.0" \
+  -H "Upload-Length: ${SIZE}" \
+  -H "Upload-Offset: 0"
+
+# PATCH alla STESSA URL /rest/.../api/tus/... (NON seguire Location senza /rest/)
+curl --http1.1 -X PATCH "${url}/${DEST}?override=true" \
+  -H "X-Auth: ${auth_key}" \
+  -H "X-Auth-Rest: ${rest_auth_key}" \
+  -H "Tus-Resumable: 1.0.0" \
+  -H "Content-Type: application/offset+octet-stream" \
+  -H "Upload-Offset: 0" \
+  --data-binary @"${FILE}"
+# Expect 204 e Upload-Offset == SIZE
+```
+
+Preferire `--http1.1`; tenere POST e PATCH nella stessa sessione shell.
+
+---
+
+## POST DEPLOY (app)
+
+1. Leggere `https://app.autoscuolaliana.it/version.json`
+2. Verificare `app_version` (APP_VERSION) e `commit`
+3. Eseguire smoke test
+4. **Solo dopo** dichiarare deploy PASS
+
+Non dichiarare PASS se version/commit non matchano il package o lo smoke fallisce.
+
+---
+
+## MARKETING
+
+1. Target esclusivo: `autoscuolaliana.it`
+2. Non toccare `app.autoscuolaliana.it` / `public_html/app`
+3. Usare sorgenti sotto `marketing/sito-liana/` solo se esplicitamente autorizzato
+
+---
+
+## FALLBACK
+
+Se Hostinger MCP non è disponibile o fallisce:
+
+1. **STOP**
+2. Non improvvisare altri target/path (né FTP/SFTP “creativi”, né upload sul dominio sbagliato)
+3. Usare la procedura manuale Hostinger già documentata (hPanel / file manager sul dominio corretto)
+
+---
+
+## Hard rules (riepilogo)
+
+- Flutter package → solo `app.autoscuolaliana.it`
+- Marketing → solo `autoscuolaliana.it`
+- Preferire Hostinger MCP quando disponibile
+- Mai `deploy-static-site-archive` del Flutter su `autoscuolaliana.it`
+- Backup/rollback della live prima di sovrascrivere se non c’è rollback automatico
