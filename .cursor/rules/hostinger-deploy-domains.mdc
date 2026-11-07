@@ -14,7 +14,7 @@ alwaysApply: true
 
 Hosting account username (MCP): `u393875765`
 
-**MAI** deployare il package Flutter contro `autoscuolaliana.it`.  
+**MAI** deployare il package Flutter contro `autoscuolaliana.it`.
 **MAI** deployare il sito marketing contro `app.autoscuolaliana.it`.
 
 Se l’intent (app vs marketing) è ambiguo: **chiedere** prima di qualsiasi upload/deploy.
@@ -28,7 +28,7 @@ Se l’intent (app vs marketing) è ambiguo: **chiedere** prima di qualsiasi upl
 3. Leggere live `https://app.autoscuolaliana.it/version.json` (baseline pre-deploy).
 4. Confermare target domain esatto (`app.autoscuolaliana.it` oppure `autoscuolaliana.it`).
 5. Verificare che il package contenga `version.json` corretto (`app_version` + `commit`).
-6. Verificare disponibilità rollback/backup Hostinger.  
+6. Verificare disponibilità rollback/backup Hostinger.
    Se non esiste rollback automatico: creare/preservare un backup della release live (es. ZIP della release corrente già presente in document root, o copia esplicita) **prima** di sovrascrivere.
 
 Non procedere al deploy se uno di questi check fallisce.
