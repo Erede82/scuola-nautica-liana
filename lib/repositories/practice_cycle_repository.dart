@@ -193,8 +193,9 @@ class PracticeCycleRepositoryUnavailable implements PracticeCycleRepository {
   }
 }
 
-class _StoredCycle {
-  _StoredCycle({
+/// Ciclo in-memory per i test del repository (store condiviso).
+class PracticeCycleMemoryCycle {
+  PracticeCycleMemoryCycle({
     required this.id,
     required this.studentId,
     required this.licenseCategory,
@@ -223,8 +224,8 @@ class _StoredCycle {
 
 /// Archivio condiviso: due istanze dello stesso store simulano due dispositivi.
 class PracticeCycleMemoryStore {
-  final Map<String, _StoredCycle> open = {};
-  final Map<String, _StoredCycle> closed = {};
+  final Map<String, PracticeCycleMemoryCycle> open = {};
+  final Map<String, PracticeCycleMemoryCycle> closed = {};
   int _n = 0;
 
   String nextId(String prefix) => '$prefix-${++_n}';
@@ -275,14 +276,14 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     return db!;
   }
 
-  _StoredCycle _open(String category) {
+  PracticeCycleMemoryCycle _open(String category) {
     final key = PracticeCycleMemoryStore.key(studentId, category);
     final existing = store.open[key];
     if (existing != null) {
       _syncLessons(existing);
       return existing;
     }
-    final created = _StoredCycle(
+    final created = PracticeCycleMemoryCycle(
       id: store.nextId('cycle'),
       studentId: studentId,
       licenseCategory: category,
@@ -294,7 +295,7 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     return created;
   }
 
-  void _syncLessons(_StoredCycle cycle) {
+  void _syncLessons(PracticeCycleMemoryCycle cycle) {
     if (lessonAnswers.isEmpty) return;
     final merged = mergeVerifiableReviewAnswers(
       studentId: studentId,
@@ -311,7 +312,7 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
       ..addAll(merged.importedEventIds);
   }
 
-  PracticeCycleState _state(_StoredCycle cycle) {
+  PracticeCycleState _state(PracticeCycleMemoryCycle cycle) {
     return PracticeCycleState(
       cycleId: cycle.id,
       studentId: cycle.studentId,
@@ -322,7 +323,7 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     );
   }
 
-  PracticeCycleSnapshot _snapshot(_StoredCycle cycle) {
+  PracticeCycleSnapshot _snapshot(PracticeCycleMemoryCycle cycle) {
     return PracticeCycleSnapshot(
       cycleId: cycle.id,
       studentId: cycle.studentId,
@@ -334,7 +335,7 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     );
   }
 
-  void _apply(PracticeCycleSnapshot snapshot, _StoredCycle cycle) {
+  void _apply(PracticeCycleSnapshot snapshot, PracticeCycleMemoryCycle cycle) {
     cycle.completedQuestionIds
       ..clear()
       ..addAll(snapshot.completedQuestionIds);
@@ -482,7 +483,7 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     return rows;
   }
 
-  PracticeCycleStaffRequest _staffRow(_StoredCycle cycle) {
+  PracticeCycleStaffRequest _staffRow(PracticeCycleMemoryCycle cycle) {
     return PracticeCycleStaffRequest(
       id: cycle.requestId!,
       studentId: cycle.studentId,
@@ -516,7 +517,7 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     current.requestStatus = 'approved';
     store.closed[current.id] = current;
     final nextId = store.nextId('cycle');
-    final next = _StoredCycle(
+    final next = PracticeCycleMemoryCycle(
       id: nextId,
       studentId: studentId,
       licenseCategory: licenseCategory,

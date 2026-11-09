@@ -128,12 +128,11 @@ class _FlakyHistoryRepo implements MultiTopicQuizAttemptRepository {
   _FlakyHistoryRepo({
     required this.history,
     this.failuresRemaining = 0,
-    this.seenQuestionIds = const {},
   });
 
   List<MultiTopicQuizAttemptSummary> history;
   int failuresRemaining;
-  Set<String> seenQuestionIds;
+  Set<String> seenQuestionIds = const {};
   Duration delay = Duration.zero;
   int fetchCount = 0;
 
