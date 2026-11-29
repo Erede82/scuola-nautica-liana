@@ -2,22 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../data/license_catalog.dart';
 import '../debug/quiz_flow_debug.dart';
-import '../domain/lesson_sheet_catalog_filter.dart';
-import '../models/lesson_sheet_completion_snapshot.dart';
+import '../domain/progressive_lesson_sheets.dart';
 import '../models/license_models.dart';
-import '../models/study_content_access.dart';
+import '../models/quiz_question.dart';
+import '../repositories/practice_cycle_repository.dart';
 import '../repositories/student_quiz_repository.dart';
 import '../repositories/study_access_repository.dart';
-import '../widgets/app_empty_state.dart';
-import 'quiz_sheet_detail_page.dart';
 import '../theme/app_visual_tokens.dart';
+import '../widgets/app_empty_state.dart';
+import 'progressive_lesson_sheet_page.dart';
 
+/// Elenco schede progressive della lezione (ciclo practice, non le 328 quiz_sets).
 class LessonQuizListPage extends StatefulWidget {
   const LessonQuizListPage({
     super.key,
     required this.lessonNumber,
     this.categoryId = LicenseCategoryId.motore,
     @visibleForTesting this.studentQuizRepositoryOverride,
+    @visibleForTesting this.practiceRepositoryOverride,
   });
 
   final int lessonNumber;
@@ -26,6 +28,9 @@ class LessonQuizListPage extends StatefulWidget {
   @visibleForTesting
   final StudentQuizRepository? studentQuizRepositoryOverride;
 
+  @visibleForTesting
+  final PracticeCycleRepository? practiceRepositoryOverride;
+
   @override
   State<LessonQuizListPage> createState() => _LessonQuizListPageState();
 }
@@ -33,167 +38,201 @@ class LessonQuizListPage extends StatefulWidget {
 class _LessonQuizListPageState extends State<LessonQuizListPage> {
   static const Color _primaryColor = AppVisual.logoBlue;
   static const Color _backgroundColor = AppVisual.canvas;
+  static const Color _textPrimary = AppVisual.ink;
 
-  LessonSheetCompletionSnapshot _completion =
-      LessonSheetCompletionSnapshot.empty;
-  List<int> _catalogSheetNumbers = const [];
-  bool _loadingSheets = true;
+  List<QuizQuestion> _pool = const [];
+  List<ProgressiveLessonSheet> _sheets = const [];
+  PracticeProgressSummaryLite? _cycleSummary;
+  bool _loading = true;
   String? _loadError;
+  bool _pathComplete = false;
 
   StudentQuizRepository get _quizRepo =>
       widget.studentQuizRepositoryOverride ?? studentQuizRepository;
+  PracticeCycleRepository get _practice =>
+      widget.practiceRepositoryOverride ?? practiceCycleRepository;
 
   @override
   void initState() {
     super.initState();
     qfLog(
-      'route: LessonQuizListPage init lessonNum=${widget.lessonNumber} '
+      'route: LessonQuizListPage progressive L${widget.lessonNumber} '
       'categoryId=${widget.categoryId}',
     );
-    _loadSheets();
+    _load();
   }
 
-  Future<void> _loadSheets() async {
+  Future<void> _load() async {
     setState(() {
-      _loadingSheets = true;
+      _loading = true;
       _loadError = null;
     });
     try {
-      final numbersByLesson = await _quizRepo.fetchLessonSheetNumbersByLesson(
+      final perSheet = questionsPerSheetForLicenseCategory(widget.categoryId);
+      final poolMap = await _quizRepo.fetchQuestionsForLessons(
         categoryId: widget.categoryId,
+        lessonNumbers: [widget.lessonNumber],
       );
-      final catalogSheets = List<int>.from(
-        numbersByLesson[widget.lessonNumber] ?? const [],
-      )..sort();
-
-      LessonSheetCompletionSnapshot completion =
-          LessonSheetCompletionSnapshot.empty;
+      final pool = List<QuizQuestion>.from(
+        poolMap[widget.lessonNumber] ?? const [],
+      );
+      PracticeCycleState? cycle;
       try {
-        completion = await _quizRepo.fetchLessonSheetCompletion(
-          categoryId: widget.categoryId,
-          lessonNumber: widget.lessonNumber,
-        );
-      } catch (err, st) {
-        debugPrint('LessonQuizListPage completion load error: $err\n$st');
+        cycle = await _practice.load(category: widget.categoryId);
+      } on PracticeCycleException catch (err) {
+        if (!err.unavailable) rethrow;
+        // Demo locale senza Supabase: ciclo vuoto.
+        cycle = null;
       }
-
-      // Preferisci i sheet numbers dal catalogo dedicato; fallback sul
-      // completion snapshot (stessa tabella quiz_sets, DISTINCT via map key).
-      final sheets = catalogSheets.isNotEmpty
-          ? catalogSheets
-          : (completion.quizSetIdBySheet.keys.toList()..sort());
-
-      if (!mounted) return;
-      setState(() {
-        _catalogSheetNumbers = sheets;
-        _completion = completion;
-        _loadingSheets = false;
-      });
-      qfLog(
-        'LessonQuizListPage: loaded realSheets=${sheets.length} '
-        'categoryId=${widget.categoryId}',
+      final completed = cycle?.completedQuestionIds ?? const <String>{};
+      final summary = summarizeProgressiveLessonBank(
+        lessonPool: pool,
+        completedQuestionIds: completed,
+        questionsPerSheet: perSheet,
       );
-    } catch (err, st) {
-      debugPrint('LessonQuizListPage sheet catalog load error: $err\n$st');
+      final sheets = buildProgressiveLessonSheets(
+        lessonPool: pool,
+        completedQuestionIds: completed,
+        questionsPerSheet: perSheet,
+      );
       if (!mounted) return;
       setState(() {
-        _loadingSheets = false;
-        _loadError = 'Impossibile caricare le schede di questa lezione.';
-        _catalogSheetNumbers = const [];
+        _pool = pool;
+        _sheets = sheets;
+        _pathComplete = pool.isNotEmpty && summary.remainingQuestions == 0;
+        _cycleSummary = PracticeProgressSummaryLite(
+          remainingInLesson: summary.remainingQuestions,
+          completedInLesson: summary.completedQuestions,
+          totalInLesson: summary.totalQuestions,
+          sheetsAvailable: summary.remainingSheets,
+          requestStatus: cycle?.requestStatus,
+        );
+        _loading = false;
+      });
+    } catch (err, st) {
+      debugPrint('LessonQuizListPage progressive load: $err\n$st');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = 'Impossibile caricare le schede progressive.';
+        _sheets = const [];
       });
     }
   }
 
-  Future<void> _onSheetTap({
-    required BuildContext context,
-    required int sheetNumber,
-    required StudyContentAccessSnapshot access,
-  }) async {
-    qfLog(
-      'LessonQuizList: tap scheda L${widget.lessonNumber} '
-      'sheet=$sheetNumber locked=${access.isLocked}',
+  bool get _lessonUnlocked {
+    final category = LicenseCatalog.byId(widget.categoryId);
+    LessonItem? lesson;
+    for (final l in category.lessons) {
+      if (l.number == widget.lessonNumber) {
+        lesson = l;
+        break;
+      }
+    }
+    final catalogSheets = lesson?.quizSheets ?? 1;
+    // Sblocco lezione: almeno la scheda 1 storica abilitata, oppure tutte.
+    final first = studyAccessRepository.lessonQuizSheet(
+      categoryId: widget.categoryId,
+      lessonNumber: widget.lessonNumber,
+      sheetNumber: 1,
     );
-    if (access.isLocked) {
+    if (first.isUnlocked) return true;
+    for (var s = 2; s <= catalogSheets; s++) {
+      if (studyAccessRepository
+          .lessonQuizSheet(
+            categoryId: widget.categoryId,
+            lessonNumber: widget.lessonNumber,
+            sheetNumber: s,
+          )
+          .isUnlocked) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _openSheet(ProgressiveLessonSheet sheet) async {
+    if (!_lessonUnlocked) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
-            access.lockedMessage ??
-                'Questa scheda sarà disponibile quando la scuola la abiliterà.',
+            'Questa lezione sarà disponibile quando la scuola la abiliterà.',
           ),
           behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
-
-    if (_completion.isSheetCompleted(sheetNumber)) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Scheda già svolta'),
-          content: const Text(
-            'Scheda già svolta. Rivolgiti alla scuola se vuoi ripeterla.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    await Navigator.push(
+    final refreshed = await Navigator.push<bool>(
       context,
-      MaterialPageRoute<void>(
-        builder: (_) => QuizSheetDetailPage(
+      MaterialPageRoute<bool>(
+        builder: (_) => ProgressiveLessonSheetPage(
           lessonNumber: widget.lessonNumber,
-          sheetNumber: sheetNumber,
+          sheetIndex: sheet.sheetIndex,
           categoryId: widget.categoryId,
+          questions: sheet.questions,
+          practiceRepositoryOverride: widget.practiceRepositoryOverride,
         ),
       ),
     );
     if (!mounted) return;
-    await _loadSheets();
+    if (refreshed == true || refreshed == null) {
+      await _load();
+    }
+  }
+
+  Future<void> _requestNewCycle() async {
+    try {
+      final result = await _practice.requestNewCycle(
+        category: widget.categoryId,
+      );
+      if (!mounted) return;
+      final msg = result.ok
+          ? (result.status == 'pending'
+                ? 'Richiesta inviata: attendi l’attivazione della scuola.'
+                : 'Richiesta registrata.')
+          : (result.status == 'incomplete'
+                ? 'Completa prima tutte le domande del ciclo.'
+                : 'Richiesta non disponibile (${result.status}).');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+      );
+      await _load();
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Errore richiesta: $err'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: studyAccessListenable,
-      builder: (context, _) => _buildWithAccess(context),
+      builder: (context, _) => _buildBody(context),
     );
   }
 
-  Widget _buildWithAccess(BuildContext context) {
+  Widget _buildBody(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final category = LicenseCatalog.byId(widget.categoryId);
-    final hasLesson = category.lessons.any(
-      (item) => item.number == widget.lessonNumber,
-    );
 
     if (!category.isAvailable) {
-      final isVela = widget.categoryId == LicenseCategoryId.vela;
       return Scaffold(
         backgroundColor: _backgroundColor,
         appBar: AppBar(
           backgroundColor: _primaryColor,
           foregroundColor: Colors.white,
           title: Text('Schede Lezione ${widget.lessonNumber}'),
-          centerTitle: true,
         ),
         body: AppEmptyState(
-          title: isVela
-              ? 'Contenuti vela in preparazione'
-              : '${category.name} — Disponibile prossimamente',
-          message: isVela
-              ? 'Le schede quiz per la patente a vela non sono ancora disponibili. '
-                    'Disponibile prossimamente, con le stesse regole di abilitazione della scuola.'
-              : 'I contenuti di quiz per questa categoria sono in preparazione.',
+          title: 'Disponibile prossimamente',
+          message: 'Contenuti non ancora disponibili per questa categoria.',
           icon: Icons.lock_outline_rounded,
-          tagLabel: 'Disponibile prossimamente',
           primaryActionLabel: 'Torna indietro',
           primaryActionIcon: Icons.arrow_back_rounded,
           onPrimaryActionPressed: () => Navigator.maybePop(context),
@@ -201,35 +240,13 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
       );
     }
 
-    if (!hasLesson) {
+    if (_loading) {
       return Scaffold(
         backgroundColor: _backgroundColor,
         appBar: AppBar(
           backgroundColor: _primaryColor,
           foregroundColor: Colors.white,
           title: Text('Schede Lezione ${widget.lessonNumber}'),
-          centerTitle: true,
-        ),
-        body: AppEmptyState(
-          title: 'Lezione non disponibile',
-          message:
-              'Questa lezione non è presente per la categoria selezionata.',
-          icon: Icons.help_outline_rounded,
-          primaryActionLabel: 'Torna indietro',
-          primaryActionIcon: Icons.arrow_back_rounded,
-          onPrimaryActionPressed: () => Navigator.maybePop(context),
-        ),
-      );
-    }
-
-    if (_loadingSheets) {
-      return Scaffold(
-        backgroundColor: _backgroundColor,
-        appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          title: Text('Schede Lezione ${widget.lessonNumber}'),
-          centerTitle: true,
         ),
         body: const Center(child: CircularProgressIndicator()),
       );
@@ -242,7 +259,6 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
           backgroundColor: _primaryColor,
           foregroundColor: Colors.white,
           title: Text('Schede Lezione ${widget.lessonNumber}'),
-          centerTitle: true,
         ),
         body: AppEmptyState(
           title: 'Errore',
@@ -250,28 +266,24 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
           icon: Icons.error_outline_rounded,
           primaryActionLabel: 'Riprova',
           primaryActionIcon: Icons.refresh_rounded,
-          onPrimaryActionPressed: _loadSheets,
+          onPrimaryActionPressed: _load,
         ),
       );
     }
 
-    final catalogSheets = _catalogSheetNumbers;
-    if (catalogSheets.isEmpty) {
+    if (_pool.isEmpty) {
       return Scaffold(
         backgroundColor: _backgroundColor,
         appBar: AppBar(
           backgroundColor: _primaryColor,
           foregroundColor: Colors.white,
           title: Text('Schede Lezione ${widget.lessonNumber}'),
-          centerTitle: true,
         ),
         body: AppEmptyState(
-          title: 'Schede non ancora disponibili',
+          title: 'Nessuna domanda',
           message:
-              'Questa lezione non ha ancora schede pubblicate nel catalogo. '
-              'Contatta la scuola per il programma aggiornato.',
+              'In questa lezione non ci sono domande nel banco per la categoria.',
           icon: Icons.quiz_rounded,
-          tagLabel: 'In preparazione',
           primaryActionLabel: 'Torna alle lezioni',
           primaryActionIcon: Icons.arrow_back_rounded,
           onPrimaryActionPressed: () => Navigator.maybePop(context),
@@ -279,16 +291,8 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
       );
     }
 
-    final actionable = actionableLessonSheetNumbers(
-      catalogSheetNumbers: catalogSheets,
-      isSheetUnlocked: (sheetNumber) => studyAccessRepository
-          .lessonQuizSheet(
-            categoryId: widget.categoryId,
-            lessonNumber: widget.lessonNumber,
-            sheetNumber: sheetNumber,
-          )
-          .isUnlocked,
-    );
+    final summary = _cycleSummary!;
+    final locked = !_lessonUnlocked;
 
     return Scaffold(
       backgroundColor: _backgroundColor,
@@ -301,334 +305,119 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          _LessonSummaryCard(
-            lessonNumber: widget.lessonNumber,
-            totalSheets: catalogSheets.length,
-            enabledSheets: actionable.length,
-            textTheme: textTheme,
-          ),
-          const SizedBox(height: 14),
-          ...catalogSheets.map((sheetNumber) {
-            final access = studyAccessRepository.lessonQuizSheet(
-              categoryId: widget.categoryId,
-              lessonNumber: widget.lessonNumber,
-              sheetNumber: sheetNumber,
-            );
-            final sheet = QuizSheetItem(
-              sheetNumber: sheetNumber,
-              progress: _completion.isSheetCompleted(sheetNumber)
-                  ? QuizSheetProgress.completed
-                  : QuizSheetProgress.todo,
-            );
-            return _QuizSheetCard(
-              sheet: sheet,
-              access: access,
-              isCompleted: _completion.isSheetCompleted(sheetNumber),
-              textTheme: textTheme,
-              onTap: () => _onSheetTap(
-                context: context,
-                sheetNumber: sheetNumber,
-                access: access,
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-class _LessonSummaryCard extends StatelessWidget {
-  const _LessonSummaryCard({
-    required this.lessonNumber,
-    required this.totalSheets,
-    required this.enabledSheets,
-    required this.textTheme,
-  });
-
-  final int lessonNumber;
-  final int totalSheets;
-  final int enabledSheets;
-  final TextTheme textTheme;
-
-  static const Color _cardColor = Color(0xFFFFFFFF);
-  static const Color _textPrimaryColor = AppVisual.ink;
-  static const Color _primaryColor = AppVisual.logoBlue;
-  static const Color _accentColor = Color(0xFF44BBCA);
-  static const Color _neutralColor = AppVisual.chipFill;
-
-  @override
-  Widget build(BuildContext context) {
-    final coverage = totalSheets == 0 ? 0.0 : enabledSheets / totalSheets;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Lezione $lessonNumber',
-            style: textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: _textPrimaryColor,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            enabledSheets == 0
-                ? 'Nessuna scheda abilitata: attendi l’abilitazione della scuola.'
-                : enabledSheets == totalSheets
-                ? 'Disponibili $enabledSheets schede quiz (catalogo reale).'
-                : 'Abilitate $enabledSheets di $totalSheets schede del catalogo.',
-            style: textTheme.bodySmall?.copyWith(
-              color: _textPrimaryColor,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(100),
-            child: LinearProgressIndicator(
-              value: coverage,
-              minHeight: 8,
-              backgroundColor: _neutralColor,
-              valueColor: const AlwaysStoppedAnimation<Color>(_accentColor),
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Align(
-            alignment: Alignment.centerRight,
-            child: Icon(Icons.sailing_rounded, color: _primaryColor, size: 18),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuizSheetCard extends StatelessWidget {
-  const _QuizSheetCard({
-    required this.sheet,
-    required this.access,
-    required this.isCompleted,
-    required this.onTap,
-    required this.textTheme,
-  });
-
-  final QuizSheetItem sheet;
-  final StudyContentAccessSnapshot access;
-  final bool isCompleted;
-  final VoidCallback onTap;
-  final TextTheme textTheme;
-
-  static const Color _cardColor = Color(0xFFFFFFFF);
-  static const Color _textPrimaryColor = AppVisual.ink;
-  static const Color _secondaryColor = Color(0xFF44BBCA);
-  static const Color _neutralColor = AppVisual.chipFill;
-  static const Color _primaryColor = AppVisual.logoBlue;
-  static const Color _completedColor = Color(0xFF15803D);
-
-  @override
-  Widget build(BuildContext context) {
-    final locked = access.isLocked;
-    final borderColor = locked
-        ? _secondaryColor.withValues(alpha: 0.35)
-        : _neutralColor;
-
-    return Opacity(
-      opacity: locked ? 0.92 : 1,
-      child: Card(
-        color: _cardColor,
-        margin: const EdgeInsets.only(bottom: 12),
-        elevation: 1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: borderColor, width: 1.1),
-        ),
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 8,
-          ),
-          leading: Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: locked
-                  ? _secondaryColor.withValues(alpha: 0.12)
-                  : _primaryColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              locked
-                  ? Icons.lock_outline_rounded
-                  : isCompleted
-                  ? Icons.check_circle_outline_rounded
-                  : Icons.quiz_rounded,
-              color: locked
-                  ? _secondaryColor
-                  : isCompleted
-                  ? _completedColor
-                  : _primaryColor,
-            ),
-          ),
-          title: Text(
-            'Scheda ${sheet.sheetNumber}',
-            style: textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: _textPrimaryColor,
-            ),
-          ),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (locked) ...[
+          Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Scheda non ancora abilitata',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: _textPrimaryColor.withValues(alpha: 0.75),
-                      fontWeight: FontWeight.w600,
+                    'Ciclo corrente',
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: _textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
                   Text(
-                    access.lockedMessage ??
-                        'Quando la scuola abiliterà questa scheda, potrai svolgerla.',
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: _textPrimaryColor.withValues(alpha: 0.65),
-                      height: 1.35,
-                    ),
+                    'Domande da esercitare: ${summary.remainingInLesson} · '
+                    'Completate: ${summary.completedInLesson}/${summary.totalInLesson} · '
+                    'Schede disponibili: ${summary.sheetsAvailable}',
+                    style: textTheme.bodyMedium?.copyWith(color: _textPrimary),
                   ),
-                ] else if (isCompleted) ...[
-                  Text(
-                    'Tentativo registrato sul tuo account.',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: _textPrimaryColor.withValues(alpha: 0.78),
+                  if (summary.requestStatus != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Richiesta nuovo ciclo: ${summary.requestStatus}',
+                      style: textTheme.bodySmall,
                     ),
-                  ),
-                ] else ...[
-                  if (access.unlockMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        access.unlockMessage!,
-                        style: textTheme.labelSmall?.copyWith(
-                          color: const Color(0xFF2E9E5B),
-                          fontWeight: FontWeight.w800,
-                        ),
+                  ],
+                  if (locked) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Lezione non ancora abilitata dalla scuola.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFFC62828),
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  Text(
-                    'Rafforza la preparazione su questa scheda.',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: _textPrimaryColor.withValues(alpha: 0.78),
-                    ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-          trailing: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (locked)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppVisual.chipFill.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'Bloccata',
-                    style: textTheme.labelSmall?.copyWith(
+          const SizedBox(height: 12),
+          if (_pathComplete) ...[
+            Card(
+              color: const Color(0xFFE8F5EC),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Percorso completato',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Hai esercitato tutte le domande di questa lezione nel ciclo. '
+                      'Puoi richiedere un nuovo ciclo alla scuola.',
+                      style: textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: _requestNewCycle,
+                      child: const Text('Richiedi nuovo ciclo'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
+            for (final sheet in _sheets)
+              Card(
+                color: Colors.white,
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  title: Text(
+                    'Scheda ${sheet.sheetIndex}',
+                    style: textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: _textPrimaryColor,
                     ),
                   ),
-                )
-              else if (isCompleted)
-                const _SvoltaChip()
-              else
-                const _DaSvolgereChip(),
-              const SizedBox(height: 6),
-              Icon(
-                locked
-                    ? Icons.info_outline_rounded
-                    : Icons.arrow_forward_ios_rounded,
-                size: 16,
-                color: _secondaryColor,
+                  subtitle: Text(
+                    '${sheet.questionCount} domande · da esercitare',
+                  ),
+                  trailing: Icon(
+                    locked ? Icons.lock_outline : Icons.play_arrow_rounded,
+                    color: _primaryColor,
+                  ),
+                  onTap: locked ? null : () => _openSheet(sheet),
+                ),
               ),
-            ],
-          ),
-          onTap: onTap,
-        ),
+          ],
+        ],
       ),
     );
   }
 }
 
-/// Stato unico in elenco — evita “Completata/In corso” per un tono più professionale.
-class _DaSvolgereChip extends StatelessWidget {
-  const _DaSvolgereChip();
+class PracticeProgressSummaryLite {
+  const PracticeProgressSummaryLite({
+    required this.remainingInLesson,
+    required this.completedInLesson,
+    required this.totalInLesson,
+    required this.sheetsAvailable,
+    this.requestStatus,
+  });
 
-  static const Color _primaryColor = AppVisual.logoBlue;
-  static const Color _textPrimaryColor = AppVisual.ink;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: _primaryColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        'Da svolgere',
-        style: textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: _textPrimaryColor,
-        ),
-      ),
-    );
-  }
-}
-
-class _SvoltaChip extends StatelessWidget {
-  const _SvoltaChip();
-
-  static const Color _completedColor = Color(0xFF15803D);
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: _completedColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        'Svolta',
-        style: textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w800,
-          color: _completedColor,
-        ),
-      ),
-    );
-  }
+  final int remainingInLesson;
+  final int completedInLesson;
+  final int totalInLesson;
+  final int sheetsAvailable;
+  final String? requestStatus;
 }

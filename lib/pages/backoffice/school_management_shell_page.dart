@@ -302,6 +302,9 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
     final q = _searchCtrl.text.trim();
     return all
         .where((p) {
+          // Account di collaudo/test esclusi dall’elenco ordinario.
+          // Restano raggiungibili dalla Scheda 360 se già aperti e dal flag TEST.
+          if (p.isTestAccount) return false;
           if (_pathFilter != null && p.enrolledCoursePath != _pathFilter) {
             return false;
           }

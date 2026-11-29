@@ -37,9 +37,13 @@ class StudentRow {
 
     /// Note staff: colonna `notes` (fallback lettura `internal_notes`).
     this.notes,
+
+    /// Data effettiva iscrizione (`enrollment_date`); assente pre-migration → null.
+    this.enrollmentDate,
     this.createdAt,
     this.updatedAt,
     this.practiceDossierType,
+    this.isTestAccount = false,
   });
 
   final String id;
@@ -73,11 +77,15 @@ class StudentRow {
   final DateTime? firstContactedAt;
   final String? onboardingNotes;
   final String? notes;
+  final DateTime? enrollmentDate;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
   /// Da embed `practice_dossiers(practice_type)` in elenco allievi.
   final String? practiceDossierType;
+
+  /// Colonna `is_test_account` (assente pre-migration → false).
+  final bool isTestAccount;
 
   factory StudentRow.fromJson(Map<String, dynamic> j) {
     final addrRaw = j['address'];
@@ -133,9 +141,11 @@ class StudentRow {
       firstContactedAt: _parseTs(j['first_contacted_at']),
       onboardingNotes: j['onboarding_notes'] as String?,
       notes: notesFromJson(),
+      enrollmentDate: _parseDate(j['enrollment_date']),
       createdAt: _parseTs(j['created_at']),
       updatedAt: _parseTs(j['updated_at']),
       practiceDossierType: _practiceTypeFromEmbed(j['practice_dossiers']),
+      isTestAccount: j['is_test_account'] == true,
     );
   }
 
@@ -340,6 +350,7 @@ class PracticeDossierRow {
     this.authorityNotes,
     this.lastCheckedAt,
     this.updatedByStaffId,
+    this.registryConfirmationStatus,
   });
 
   final String id;
@@ -359,6 +370,9 @@ class PracticeDossierRow {
   final DateTime? lastCheckedAt;
   final String? updatedByStaffId;
 
+  /// Colonna `registry_confirmation_status` (assente pre-migration → null).
+  final String? registryConfirmationStatus;
+
   factory PracticeDossierRow.fromJson(Map<String, dynamic> j) {
     return PracticeDossierRow(
       id: j['id'] as String,
@@ -377,6 +391,8 @@ class PracticeDossierRow {
       authorityNotes: j['authority_notes'] as String?,
       lastCheckedAt: _parseTs(j['last_checked_at']),
       updatedByStaffId: j['updated_by_staff_id'] as String?,
+      registryConfirmationStatus:
+          j['registry_confirmation_status'] as String?,
     );
   }
 }

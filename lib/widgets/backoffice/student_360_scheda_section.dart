@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 import '../../domain/backoffice/backoffice.dart';
 import '../../domain/international_phone.dart';
 import '../../repositories/backoffice/backoffice_repository.dart';
+import '../../services/staff_access_service.dart';
 import '../../theme/app_visual_tokens.dart';
+import '../../utils/admin_access_utils.dart';
+import '../../services/auth_identity.dart';
 import 'assign_practice_registry_dialog.dart';
 import 'backoffice_formatters.dart';
 import 'backoffice_ui_tokens.dart';
 import 'edit_student_anagrafica_dialog.dart';
 import 'edit_student_phone_dialog.dart';
+import 'rectify_practice_registry_dialog.dart';
 import 'student_360_activity_log_section.dart';
 import 'student_360_photo_signature_section.dart';
 import 'student_360_section_layout.dart';
@@ -274,6 +278,17 @@ class Student360SchedaSection extends StatelessWidget {
           ),
           student360KvRow(
             'Data iscrizione',
+            BackofficeFormatters.dateUi(
+              p.effectiveEnrollmentDate(
+                practiceRegistrationDate: view.practiceDossier?.registrationDate,
+              ),
+            ),
+            textTheme,
+            labelWidth: 140,
+            bottomPadding: 8,
+          ),
+          student360KvRow(
+            'Inserito nel software',
             p.createdAt != null
                 ? BackofficeFormatters.dateUi(p.createdAt)
                 : '—',
@@ -383,6 +398,26 @@ class Student360SchedaSection extends StatelessWidget {
               labelWidth: 140,
               bottomPadding: 8,
             ),
+            student360KvRow(
+              'Classificazione registro',
+              d.registryConfirmationStatus.labelIt,
+              textTheme,
+              labelWidth: 140,
+              bottomPadding: 8,
+            ),
+            if (view.profile.isTestAccount)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Chip(
+                    key: const ValueKey('student-360-test-account-chip'),
+                    label: const Text('TEST'),
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: Colors.orange.shade100,
+                  ),
+                ),
+              ),
             if (canAssignPracticeRegistryNumberToDossier(d)) ...[
               const SizedBox(height: 4),
               Align(
@@ -432,6 +467,162 @@ class Student360SchedaSection extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
+            ValueListenableBuilder<StaffAccessSnapshot>(
+              valueListenable: staffAccessNotifier,
+              builder: (context, snap, _) {
+                final isAdmin = AdminAccessUtils.isSchoolAdmin(
+                  email: AuthIdentity.resolvedAccountEmail(),
+                  staffRole: snap.staffRole,
+                );
+                if (!isAdmin) return const SizedBox.shrink();
+
+                final canRectify = canRectifyPracticeRegistryNumber(
+                  practiceType: d.practiceType,
+                  hasRegistryNumberAssigned:
+                      practiceDossierHasRegistryNumberAssigned(d),
+                );
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (canRectify) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('student-360-rectify-registry'),
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            foregroundColor: BackofficeUiTokens.primary,
+                          ),
+                          onPressed: () async {
+                            final year = d.registryYear;
+                            final number = d.registryNumber;
+                            if (year == null || number == null) return;
+                            final result =
+                                await showRectifyPracticeRegistryNumberDialog(
+                              context: context,
+                              repository: repository,
+                              practiceDossierId: d.id,
+                              currentRegistryYear: year,
+                              currentRegistryNumber: number,
+                              currentRegistryCode: d.registryCode,
+                              studentFullName: view.profile.displayName,
+                            );
+                            if (!context.mounted) return;
+                            if (result == null) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Registro aggiornato: '
+                                  '${result.oldRegistryCode ?? result.oldRegistryNumber} → '
+                                  '${result.registryCode}',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            await onRefreshDetail();
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Modifica numero registro'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: const ValueKey(
+                          'student-360-registry-classification',
+                        ),
+                        onPressed: () async {
+                          final next = await showDialog<
+                              PracticeRegistryConfirmationStatus>(
+                            context: context,
+                            builder: (ctx) {
+                              return SimpleDialog(
+                                title: const Text('Classificazione registro'),
+                                children: [
+                                  for (final s
+                                      in PracticeRegistryConfirmationStatus
+                                          .values)
+                                    SimpleDialogOption(
+                                      onPressed: () =>
+                                          Navigator.of(ctx).pop(s),
+                                      child: Text(s.labelIt),
+                                    ),
+                                ],
+                              );
+                            },
+                          );
+                          if (next == null || !context.mounted) return;
+                          try {
+                            await repository
+                                .setPracticeRegistryConfirmationStatus(
+                              practiceDossierId: d.id,
+                              status: next,
+                              reason: 'Modifica da Scheda 360',
+                            );
+                            if (!context.mounted) return;
+                            await onRefreshDetail();
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            final msg =
+                                e is StateError ? e.message : e.toString();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Impossibile aggiornare la classificazione.\n$msg',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text('Modifica classificazione'),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: const ValueKey('student-360-toggle-test-flag'),
+                        onPressed: () async {
+                          final makeTest = !view.profile.isTestAccount;
+                          try {
+                            await repository.setStudentTestAccountFlag(
+                              studentId: view.profile.id,
+                              isTestAccount: makeTest,
+                              reason: makeTest
+                                  ? 'Marcatura TEST da Scheda 360'
+                                  : 'Rimozione flag TEST da Scheda 360',
+                            );
+                            if (!context.mounted) return;
+                            await onRefreshDetail();
+                          } catch (e) {
+                            if (!context.mounted) return;
+                            final msg =
+                                e is StateError ? e.message : e.toString();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Impossibile aggiornare il flag TEST.\n$msg',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
+                        child: Text(
+                          view.profile.isTestAccount
+                              ? 'Rimuovi flag TEST'
+                              : 'Segna come TEST',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                );
+              },
+            ),
             if (d.practiceNumber != null && d.practiceNumber!.trim().isNotEmpty)
               student360KvRow(
                 'N. pratica',

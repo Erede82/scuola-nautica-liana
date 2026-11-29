@@ -22,6 +22,12 @@ abstract final class SupabaseConfig {
   static bool get isConfigured =>
       _url.trim().isNotEmpty && _anonKey.trim().isNotEmpty;
 
+  /// URL progetto (client anon / Edge Functions). Mai service_role.
+  static String get url => _url.trim();
+
+  /// Anon / publishable key (mai privilegiata).
+  static String get anonKey => _anonKey.trim();
+
   /// Redirect OAuth (Google). Web: origine corrente; mobile: `--dart-define` o default scheme app.
   static String get oauthRedirectUrl {
     if (kIsWeb) {

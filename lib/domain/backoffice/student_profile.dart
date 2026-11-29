@@ -39,9 +39,14 @@ class StudentProfile {
     this.onboardingNotes,
     this.linkedAuthUserId,
     this.internalNotes,
+
+    /// Data effettiva di iscrizione gestionale (`students.enrollment_date`).
+    /// Non confondere con [createdAt] (timestamp tecnico software).
+    this.enrollmentDate,
     this.createdAt,
     this.updatedAt,
     this.practiceDossierType,
+    this.isTestAccount = false,
   });
 
   final StudentId id;
@@ -82,12 +87,30 @@ class StudentProfile {
   /// Note interne visibili solo allo staff (non mostrate nell’app allievo).
   final String? internalNotes;
 
+  /// Data effettiva iscrizione (solo giorno). Null se non ancora colonna/valore.
+  final DateTime? enrollmentDate;
+
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  /// Data da mostrare come «Data iscrizione» in Scheda 360.
+  ///
+  /// Priorità:
+  /// 1. [enrollmentDate] (fonte canónica post-migrazione);
+  /// 2. fallback esplicito alla sola [practiceRegistrationDate] della pratica
+  ///    corrente in visualizzazione (storici pre-colonna; non mescola altre pratiche);
+  /// 3. mai [createdAt].
+  DateTime? effectiveEnrollmentDate({DateTime? practiceRegistrationDate}) {
+    if (enrollmentDate != null) return enrollmentDate;
+    return practiceRegistrationDate;
+  }
 
   /// Tipo fascicolo registro (`new_license` | `renewal` | `duplicate`), se presente.
   /// Usato in elenco allievi per distinguere rinnovo/duplicato dal percorso.
   final String? practiceDossierType;
+
+  /// Account di collaudo/test. Non autorizza cancellazioni automatiche.
+  final bool isTestAccount;
 
   /// Compatibilità: categoria catalogo “principale” per schermate che usano ancora
   /// una sola [LicenseCategoryId] (primo modulo del percorso: motore entro 12, D1, …).
@@ -112,6 +135,8 @@ class StudentProfile {
     PostalAddress? address,
     String? linkedAuthUserId,
     bool clearLinkedAuthUserId = false,
+    bool? isTestAccount,
+    DateTime? enrollmentDate,
   }) {
     return StudentProfile(
       id: id,
@@ -136,9 +161,11 @@ class StudentProfile {
           ? null
           : (linkedAuthUserId ?? this.linkedAuthUserId),
       internalNotes: internalNotes,
+      enrollmentDate: enrollmentDate ?? this.enrollmentDate,
       createdAt: createdAt,
       updatedAt: updatedAt,
       practiceDossierType: practiceDossierType ?? this.practiceDossierType,
+      isTestAccount: isTestAccount ?? this.isTestAccount,
     );
   }
 }

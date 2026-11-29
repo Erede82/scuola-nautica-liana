@@ -37,8 +37,11 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
   static const Color _textPrimaryColor = AppVisual.ink;
   static const Color _primaryColor = AppVisual.logoBlue;
 
-  /// Soglia (larghezza) per layout viewport-fit a 4 card (griglia 2×2).
+  /// Soglia (larghezza) per layout viewport-fit desktop (griglia 3×2 / 2×3).
   static const double _kDesktopNoScrollWidth = 800;
+
+  /// Desktop ampio: tre colonne e max-width più largo.
+  static const double _kWideDesktopWidth = 1100;
 
   /// Sotto questa larghezza: lista di card orizzontali (mobile).
   static const double _kHorizontalCardsWidth = 600;
@@ -58,7 +61,7 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
         subtitle: 'Percorso lezioni con schede quiz',
         icon: Icons.menu_book_rounded,
         useStudentBrandStyle: true,
-        titleMaxLines: horizontal ? 2 : null,
+        titleMaxLines: 2,
         onTap: () {
           final categoryId =
               StudentContentNavigation.directLessonsCategoryForCurrentUser();
@@ -103,7 +106,7 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
         subtitle: 'Simulazioni e preparazione esame',
         icon: Icons.quiz_rounded,
         useStudentBrandStyle: true,
-        titleMaxLines: horizontal ? 2 : null,
+        titleMaxLines: 2,
         onTap: () {
           final categoryId =
               StudentContentNavigation.directExamCategoryForCurrentUser();
@@ -232,18 +235,18 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
         backgroundColor: _primaryColor,
         foregroundColor: Colors.white,
         shape: const RoundedRectangleBorder(),
-        toolbarHeight: 58,
-        title: const SectionAppBarTitle('Quiz', logoHeight: 30),
+        toolbarHeight: 60,
+        title: const SectionAppBarTitle('Quiz', logoHeight: 34),
         actions: const [StaffPreviewAppBarBadge()],
       ),
       body: LayoutBuilder(
         builder: (context, c) {
           final useHorizontalCards = c.maxWidth < _kHorizontalCardsWidth;
           final cards = _quizCardChildren(horizontal: useHorizontalCards);
+          final wideDesktop = c.maxWidth >= _kWideDesktopWidth;
+          final crossAxisCount = wideDesktop ? 3 : 2;
           final useViewportFit =
-              !useHorizontalCards &&
-              c.maxWidth >= _kDesktopNoScrollWidth &&
-              cards.length <= 4;
+              !useHorizontalCards && c.maxWidth >= _kDesktopNoScrollWidth;
 
           if (useHorizontalCards) {
             final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -274,16 +277,19 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
           }
 
           if (useViewportFit) {
-            const mainGap = 6.0;
-            const crossGap = 8.0;
-            final contentMaxW = math.min(660.0, c.maxWidth - 32);
+            const mainGap = 12.0;
+            const crossGap = 12.0;
+            final contentMaxW = math.min(
+              wideDesktop ? 1120.0 : 920.0,
+              c.maxWidth - 48,
+            );
             return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _introText(textTheme.bodyMedium, c.maxWidth),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 14),
                   Expanded(
                     child: Center(
                       child: ConstrainedBox(
@@ -292,17 +298,23 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
                           builder: (context, g) {
                             final w = g.maxWidth;
                             final h = g.maxHeight;
-                            final cellW = (w - crossGap) / 2.0;
-                            final cellH = (h - mainGap) / 2.0;
+                            final rows = (cards.length / crossAxisCount)
+                                .ceil()
+                                .clamp(1, 4);
+                            final cellW =
+                                (w - crossGap * (crossAxisCount - 1)) /
+                                crossAxisCount;
+                            final cellH =
+                                (h - mainGap * (rows - 1)) / rows;
                             final aspect = (cellW / cellH)
-                                .clamp(0.5, 2.5)
+                                .clamp(0.85, 2.2)
                                 .toDouble();
                             return GridView(
                               padding: EdgeInsets.zero,
                               physics: const NeverScrollableScrollPhysics(),
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
+                                    crossAxisCount: crossAxisCount,
                                     mainAxisSpacing: mainGap,
                                     crossAxisSpacing: crossGap,
                                     childAspectRatio: aspect,
@@ -320,25 +332,26 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
           }
 
           // Tablet / stretto desktop: griglia a contenuto e scroll.
-          final wideDesktop = c.maxWidth >= 900;
           final laptop = c.maxWidth >= 700;
           final double aspect;
           if (wideDesktop) {
-            aspect = 1.72;
+            aspect = 1.45;
           } else if (c.maxWidth >= 600) {
             aspect = 1.28;
           } else {
             aspect = 1.05;
           }
-          final contentMaxW = laptop
-              ? math.min(660.0, c.maxWidth - 32)
+          final contentMaxW = wideDesktop
+              ? math.min(1120.0, c.maxWidth - 48)
+              : laptop
+              ? math.min(920.0, c.maxWidth - 40)
               : math.min(720.0, c.maxWidth - 32);
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
-              16,
-              laptop ? 8 : 10,
-              16,
-              laptop ? 10 : 14,
+              wideDesktop ? 24 : 16,
+              laptop ? 12 : 10,
+              wideDesktop ? 24 : 16,
+              laptop ? 16 : 14,
             ),
             child: Center(
               child: ConstrainedBox(
@@ -347,14 +360,14 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _introText(textTheme.bodyMedium, c.maxWidth),
-                    SizedBox(height: laptop ? 8 : 12),
+                    SizedBox(height: laptop ? 14 : 12),
                     GridView(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: laptop ? 6 : 8,
-                        crossAxisSpacing: laptop ? 8 : 10,
+                        crossAxisCount: crossAxisCount,
+                        mainAxisSpacing: laptop ? 12 : 8,
+                        crossAxisSpacing: laptop ? 12 : 10,
                         childAspectRatio: aspect,
                       ),
                       children: cards,

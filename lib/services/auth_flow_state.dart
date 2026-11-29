@@ -10,3 +10,9 @@ import 'package:flutter/foundation.dart';
 ///
 /// Il gate consulta questo flag per attendere (loading) invece di sloggare.
 final ValueNotifier<bool> registrationInProgress = ValueNotifier<bool>(false);
+
+/// Segnala un QR Login PC in corso (exchange → setSession → idratazione profilo).
+///
+/// Stessa race della registrazione: il JWT esiste prima di [studentSession].
+/// Senza questo flag [AppAuthGate] slogga e mostra la shell Capri blu.
+final ValueNotifier<bool> deviceLoginInProgress = ValueNotifier<bool>(false);

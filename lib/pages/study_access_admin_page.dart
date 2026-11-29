@@ -3,10 +3,13 @@ import 'package:postgrest/postgrest.dart';
 
 import '../data/license_catalog.dart';
 import '../domain/backoffice/backoffice.dart';
+import '../domain/course_taxonomy.dart';
+import '../domain/enrollment_content_mapping.dart';
 import '../domain/international_phone.dart';
 import '../models/license_models.dart';
 import '../repositories/backoffice/backoffice_registry.dart';
 import '../repositories/backoffice/backoffice_repository.dart';
+import '../repositories/practice_cycle_repository.dart';
 import '../services/app_update/update_protected_mutation.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/backoffice/backoffice_formatters.dart';
@@ -69,10 +72,13 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
 
   LicenseCategoryId _categoryId = LicenseCategoryId.motore;
 
-  /// Il percorso scelto resta fermo quando si cambia allievo o si ricarica
-  /// la scheda. Si inizializza una sola volta dalla categoria iscritta, se
-  /// quella categoria è già configurata.
+  /// Se true, non sovrascrivere `_categoryId` al reload dettaglio (es. dopo
+  /// filtro corso). Al cambio allievo si resetta in `_selectStudent`.
   bool _categoryLocked = false;
+
+  /// Filtro rapido elenco allievi per percorso di iscrizione (sinistra).
+  /// `null` = tutti i corsi.
+  EnrollmentCoursePath? _courseFilter;
 
   BackofficeRepository get _repo => widget.repository ?? backofficeRepository;
 
@@ -258,6 +264,9 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
       _selectedStudentId = id;
       _view = null;
       _detailError = null;
+      // Senza CategoryBar: ad ogni allievo si riparte dalla categoria iscritta
+      // (evita unlock sticky sulla categoria del precedente).
+      _categoryLocked = false;
       // Nuovo allievo: ricalcola stats al prossimo ingresso in tab.
       _statsTabOpened = _tabController.index == 3;
     });
@@ -287,6 +296,68 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
         builder: (_) => const PracticeCycleRequestsAdminPage(),
       ),
     );
+  }
+
+  /// Staff: nuovo ciclo vuoto per l'allievo selezionato (storico intatto).
+  Future<void> _openFreshPracticeCycle() async {
+    final profile = _selectedProfile;
+    final authUserId = profile?.linkedAuthUserId?.trim();
+    if (profile == null || authUserId == null || authUserId.isEmpty) {
+      _snack(
+        'Collega prima l’account app dell’allievo per aprire un ciclo pulito.',
+      );
+      return;
+    }
+    final licenseCategoryId = EnrollmentContentMapping.primaryLicenseCategory(
+      profile.enrolledCoursePath,
+    );
+    final dbCategory = switch (licenseCategoryId) {
+      LicenseCategoryId.motore => 'A12',
+      LicenseCategoryId.d1 => 'D1',
+      LicenseCategoryId.vela => null,
+    };
+    if (dbCategory == null) {
+      _snack('Il percorso selezionato non ha un ciclo pratica A12/D1.');
+      return;
+    }
+    final studentLabel = '${profile.firstName} ${profile.lastName}'.trim();
+    final isCompleted =
+        profile.registrationStatus == StudentRegistrationStatus.completed;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nuovo ciclo pulito'),
+        content: Text(
+          'Aprire un ciclo pratica vuoto per $studentLabel ($dbCategory)?\n'
+          'Lo storico precedente resta consultabile. Non coinvolge altri allievi.'
+          '${isCompleted ? '\n\nAttenzione: questo allievo risulta già promosso/completato.' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            key: const Key('practice_open_fresh_confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Apri ciclo pulito'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await practiceCycleRepository.openFresh(
+        studentId: authUserId,
+        licenseCategory: dbCategory,
+      );
+      if (!mounted) return;
+      _snack('Ciclo pulito aperto per $studentLabel ($dbCategory).');
+    } catch (e, st) {
+      debugPrint('openFresh practice cycle: $e\n$st');
+      if (!mounted) return;
+      _snack('Errore: ${_formatWriteError(e)}');
+    }
   }
 
   void _snack(String message) {
@@ -400,17 +471,33 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
 
   List<StudentProfile> get _filteredProfiles {
     final q = _searchCtrl.text.trim();
-    if (q.isEmpty) return _profiles;
-    return _profiles
-        .where(
-          (p) => InternationalPhoneRules.matchesSearch(
-            query: q,
-            displayName: p.displayName,
-            email: p.email,
-            phone: p.phone,
-          ),
-        )
-        .toList(growable: false);
+    final course = _courseFilter;
+    return _profiles.where((p) {
+      if (course != null && p.enrolledCoursePath != course) return false;
+      if (q.isEmpty) return true;
+      return InternationalPhoneRules.matchesSearch(
+        query: q,
+        displayName: p.displayName,
+        email: p.email,
+        phone: p.phone,
+      );
+    }).toList(growable: false);
+  }
+
+  void _setCourseFilter(EnrollmentCoursePath? path) {
+    setState(() {
+      _courseFilter = path;
+      if (path != null) {
+        final cat = EnrollmentContentMapping.primaryLicenseCategory(path);
+        if (LicenseCatalog.byId(cat).isAvailable) {
+          _categoryId = cat;
+          _categoryLocked = true;
+        }
+      }
+    });
+    if (_isDesktopSplit) {
+      _applyResolvedSelection(_filteredProfiles);
+    }
   }
 
   StudentProfile? get _selectedProfile {
@@ -452,18 +539,37 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
             ),
           Align(
             alignment: Alignment.centerRight,
-            child: TextButton(
-              key: const Key('practice_cycle_requests_open'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
+            child: Wrap(
+              spacing: 4,
+              children: [
+                if (_selectedStudentId != null)
+                  TextButton(
+                    key: const Key('practice_open_fresh_cycle'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      foregroundColor: AppVisual.ink,
+                    ),
+                    onPressed: _openFreshPracticeCycle,
+                    child: const Text('Nuovo ciclo pulito'),
+                  ),
+                TextButton(
+                  key: const Key('practice_cycle_requests_open'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    foregroundColor: AppVisual.ink,
+                  ),
+                  onPressed: _openPracticeRequests,
+                  child: const Text('Richieste nuovo allenamento'),
                 ),
-                foregroundColor: AppVisual.ink,
-              ),
-              onPressed: _openPracticeRequests,
-              child: const Text('Richieste nuovo allenamento'),
+              ],
             ),
           ),
           if (_listLoading)
@@ -521,6 +627,8 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
                 key: const Key('study_access_student_list'),
                 textTheme: textTheme,
                 searchCtrl: _searchCtrl,
+                courseFilter: _courseFilter,
+                onCourseFilterChanged: _setCourseFilter,
                 listLoading: false,
                 listError: null,
                 profiles: _filteredProfiles,
@@ -564,21 +672,27 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
   }
 
   List<Widget> _buildNarrowBody(TextTheme textTheme) {
+    final picker = _StudentPickerSection(
+      key: const Key('study_access_student_list'),
+      textTheme: textTheme,
+      searchCtrl: _searchCtrl,
+      courseFilter: _courseFilter,
+      onCourseFilterChanged: _setCourseFilter,
+      listLoading: false,
+      listError: null,
+      profiles: _filteredProfiles,
+      allProfilesEmpty: _profiles.isEmpty,
+      selectedProfile: _selectedProfile,
+      selectedStudentId: _selectedStudentId,
+      sidebarMode: false,
+      onRetryList: _loadProfiles,
+      onSelect: (id) => _selectStudent(id),
+    );
+    // Senza allievo: la lista (filtro corso + ricerca) prende tutto lo spazio
+    // flex, evitando overflow su viewport stretti (es. 320×568).
+    final showListFirst = _selectedStudentId == null;
     return [
-      _StudentPickerSection(
-        key: const Key('study_access_student_list'),
-        textTheme: textTheme,
-        searchCtrl: _searchCtrl,
-        listLoading: false,
-        listError: null,
-        profiles: _filteredProfiles,
-        allProfilesEmpty: _profiles.isEmpty,
-        selectedProfile: _selectedProfile,
-        selectedStudentId: _selectedStudentId,
-        sidebarMode: false,
-        onRetryList: _loadProfiles,
-        onSelect: (id) => _selectStudent(id),
-      ),
+      if (showListFirst) Expanded(child: picker) else picker,
       if (_detailLoading) const LinearProgressIndicator(minHeight: 2),
       if (_detailError != null)
         Padding(
@@ -590,14 +704,17 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
             ),
           ),
         ),
-      // Picker fuori dall’Expanded (come prima): TabBarView prende il resto.
-      ..._buildDetailSlivers(textTheme),
+      // Con allievo: TabBarView nello spazio flex restante.
+      ..._buildDetailSlivers(textTheme, fillWhenEmpty: false),
     ];
   }
 
   /// Contenuto detail come lista di children da inserire in un Column genitore
   /// che già offre un Expanded / spazio flex.
-  List<Widget> _buildDetailSlivers(TextTheme textTheme) {
+  List<Widget> _buildDetailSlivers(
+    TextTheme textTheme, {
+    bool fillWhenEmpty = true,
+  }) {
     final searchActive = _searchCtrl.text.trim().isNotEmpty;
     final visible = _filteredProfiles;
 
@@ -644,33 +761,29 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
     }
 
     if (_selectedStudentId == null) {
-      // Lista già visibile sopra: niente copy "Seleziona un allievo…".
+      // Lista già visibile: niente copy "Seleziona un allievo…".
+      // Su narrow list-first non serve un secondo Expanded vuoto (evita split 50/50).
+      if (!fillWhenEmpty) return const [];
       return [const Expanded(child: SizedBox.shrink())];
     }
 
     if (_view != null) {
       return [
-        Padding(
-          key: const Key('study_access_detail_pane'),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: _CategoryBar(
-            value: _categoryId,
-            onChanged: (v) {
-              if (v == null) return;
-              setState(() {
-                _categoryId = v;
-                _categoryLocked = true;
-              });
-            },
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: _SelectedStudentSummary(
-            profile: _view!.profile,
-            onChange: _isDesktopSplit ? null : _clearStudentSelection,
-          ),
-        ),
+        // Desktop: allievo già identificato in lista sinistra → niente nome grande
+        // né badge corso «Entro le 12…» in fascia alta. Mobile: riepilogo compatto
+        // senza badge corso (il filtro corso è a sinistra / sopra la lista).
+        if (!_isDesktopSplit)
+          Padding(
+            key: const Key('study_access_detail_pane'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: _SelectedStudentSummary(
+              profile: _view!.profile,
+              onChange: _clearStudentSelection,
+              showDisplayName: true,
+            ),
+          )
+        else
+          const SizedBox(key: Key('study_access_detail_pane'), height: 4),
         Expanded(
           child: TabBarView(
             controller: _tabController,
@@ -771,10 +884,15 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
 }
 
 class _SelectedStudentSummary extends StatelessWidget {
-  const _SelectedStudentSummary({required this.profile, this.onChange});
+  const _SelectedStudentSummary({
+    required this.profile,
+    this.onChange,
+    this.showDisplayName = true,
+  });
 
   final StudentProfile profile;
   final VoidCallback? onChange;
+  final bool showDisplayName;
 
   @override
   Widget build(BuildContext context) {
@@ -801,18 +919,19 @@ class _SelectedStudentSummary extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              profile.displayName,
-              style: const TextStyle(
-                fontFamily: 'Helvetica',
-                fontWeight: FontWeight.w700,
-                fontSize: 21,
-                height: 1.2,
-                color: AppVisual.ink,
+            if (showDisplayName)
+              Text(
+                profile.displayName,
+                style: const TextStyle(
+                  fontFamily: 'Helvetica',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 21,
+                  height: 1.2,
+                  color: AppVisual.ink,
+                ),
               ),
-            ),
             if (phone != null) ...[
-              const SizedBox(height: 4),
+              if (showDisplayName) const SizedBox(height: 4),
               Text(
                 phone,
                 style: TextStyle(
@@ -866,6 +985,8 @@ class _StudentPickerSection extends StatelessWidget {
     super.key,
     required this.textTheme,
     required this.searchCtrl,
+    required this.courseFilter,
+    required this.onCourseFilterChanged,
     required this.listLoading,
     required this.listError,
     required this.profiles,
@@ -879,6 +1000,8 @@ class _StudentPickerSection extends StatelessWidget {
 
   final TextTheme textTheme;
   final TextEditingController searchCtrl;
+  final EnrollmentCoursePath? courseFilter;
+  final ValueChanged<EnrollmentCoursePath?> onCourseFilterChanged;
   final bool listLoading;
   final Object? listError;
   final List<StudentProfile> profiles;
@@ -930,7 +1053,9 @@ class _StudentPickerSection extends StatelessWidget {
             child: Text(
               allProfilesEmpty
                   ? 'Nessun allievo disponibile'
-                  : 'Nessun allievo corrisponde alla ricerca.',
+                  : (courseFilter != null
+                        ? 'Nessun allievo iscritto a questo corso.'
+                        : 'Nessun allievo corrisponde alla ricerca.'),
               style: textTheme.bodyMedium?.copyWith(
                 color: _textPrimaryColor.withValues(alpha: 0.75),
               ),
@@ -955,16 +1080,65 @@ class _StudentPickerSection extends StatelessWidget {
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          'Corso',
+          style: textTheme.labelMedium?.copyWith(
+            color: _textPrimaryColor.withValues(alpha: 0.72),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < _CourseFilterOption.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                FilterChip(
+                  key: Key(
+                    'study_access_course_filter_${_CourseFilterOption.values[i].name}',
+                  ),
+                  selected:
+                      courseFilter == _CourseFilterOption.values[i].path,
+                  label: Text(_CourseFilterOption.values[i].label),
+                  onSelected: (selected) {
+                    final path = _CourseFilterOption.values[i].path;
+                    onCourseFilterChanged(selected ? path : null);
+                  },
+                  selectedColor: AppVisual.logoBlue.withValues(alpha: 0.16),
+                  checkmarkColor: AppVisual.logoBlue,
+                  labelStyle: textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: courseFilter == _CourseFilterOption.values[i].path
+                        ? AppVisual.logoBlue
+                        : _textPrimaryColor,
+                  ),
+                  side: BorderSide(
+                    color: courseFilter == _CourseFilterOption.values[i].path
+                        ? AppVisual.logoBlue.withValues(alpha: 0.55)
+                        : AppVisual.border.withValues(alpha: 0.72),
+                  ),
+                  backgroundColor: _cardColor,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         TextField(
           controller: searchCtrl,
           decoration: InputDecoration(
-            hintText: 'Cerca per nome, telefono o email',
-            prefixIcon: const Icon(Icons.search_rounded),
+            hintText: 'Affina per nome, telefono o email',
+            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            isDense: true,
             filled: true,
             fillColor: _cardColor,
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 14,
+              horizontal: 12,
+              vertical: 10,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -980,20 +1154,22 @@ class _StudentPickerSection extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Text(
-          '${profiles.length} allievi',
+          courseFilter == null
+              ? '${profiles.length} allievi'
+              : '${profiles.length} allievi · ${_CourseFilterOption.labelFor(courseFilter!)}',
           style: textTheme.labelMedium?.copyWith(
             color: _textPrimaryColor.withValues(alpha: 0.68),
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 8),
-        if (sidebarMode)
+        const SizedBox(height: 6),
+        if (sidebarMode || selectedProfile == null)
           Expanded(child: listBody)
         else
           ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 360),
+            constraints: const BoxConstraints(maxHeight: 220),
             child: listBody,
           ),
       ],
@@ -1163,49 +1339,26 @@ class _PracticeDossierBadge extends StatelessWidget {
   }
 }
 
-class _CategoryBar extends StatelessWidget {
-  const _CategoryBar({required this.value, required this.onChanged});
+/// Filtri allineati ai soli valori CHECK `students.enrolled_course_path`.
+///
+/// Non esiste un percorso DB distinto «oltre_12»: il terzo valore ammesso è
+/// `entro_12_miglia_vela` (Entro 12 + Vela). L’etichetta commerciale lunga
+/// «Oltre 12 miglia vela e motore» resta in [EnrollmentCoursePath.labelIt],
+/// ma il chip non deve far credere che «Oltre le 12» sia un corso separato.
+enum _CourseFilterOption {
+  entro12(EnrollmentCoursePath.entro12Miglia, 'Entro le 12'),
+  d1(EnrollmentCoursePath.d1, 'D1'),
+  entro12Vela(EnrollmentCoursePath.entro12MigliaVela, 'Entro 12 + Vela');
 
-  final LicenseCategoryId value;
-  final void Function(LicenseCategoryId?) onChanged;
+  const _CourseFilterOption(this.path, this.label);
+  final EnrollmentCoursePath path;
+  final String label;
 
-  static const Color _cardColor = AppVisual.ivory;
-  static const Color _textPrimaryColor = AppVisual.ink;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      decoration: BoxDecoration(
-        color: _cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppVisual.border.withValues(alpha: 0.72)),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<LicenseCategoryId>(
-          isExpanded: true,
-          value: value,
-          items: [
-            for (final c in LicenseCatalog.all)
-              if (c.isAvailable)
-                DropdownMenuItem(
-                  value: c.id,
-                  child: Text(
-                    c.name,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: _textPrimaryColor,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-          ],
-          onChanged: onChanged,
-        ),
-      ),
-    );
+  static String labelFor(EnrollmentCoursePath path) {
+    for (final o in values) {
+      if (o.path == path) return o.label;
+    }
+    return path.labelIt;
   }
 }
 
@@ -1351,29 +1504,37 @@ class _LessonSheetsTab extends StatelessWidget {
           categoryId: categoryId,
         ),
         const SizedBox(height: 12),
-        ...lessons.map((lesson) {
-          final saving = busyLessonNumbers.contains(lesson.number);
-          final optimistic = optimisticLessonUnlock[lesson.number];
-          final status = resolveLessonSheetAccessStatus(
-            sheetUnlocks: view.studyProgress.sheetUnlocks,
-            categoryId: categoryId,
-            lessonNumber: lesson.number,
-            quizSheets: lesson.quizSheets,
-            optimisticUnlocked: saving ? optimistic : null,
-          );
-          final targetUnlock = !status.isUnlockedForAction;
+        LessonStudyAccessLessonGrid(
+          children: [
+            for (final lesson in lessons)
+              Builder(
+                builder: (context) {
+                  final saving = busyLessonNumbers.contains(lesson.number);
+                  final optimistic = optimisticLessonUnlock[lesson.number];
+                  final status = resolveLessonSheetAccessStatus(
+                    sheetUnlocks: view.studyProgress.sheetUnlocks,
+                    categoryId: categoryId,
+                    lessonNumber: lesson.number,
+                    quizSheets: lesson.quizSheets,
+                    optimisticUnlocked: saving ? optimistic : null,
+                  );
+                  final targetUnlock = !status.isUnlockedForAction;
 
-          return LessonStudyAccessLessonCard(
-            lessonTitle: lesson.title,
-            status: status,
-            saving: saving,
-            onPrimaryAction: () => onApplyWholeLesson(
-              lessonNumber: lesson.number,
-              quizSheets: lesson.quizSheets,
-              unlocked: targetUnlock,
-            ),
-          );
-        }),
+                  return LessonStudyAccessLessonCard(
+                    lessonTitle: lesson.title,
+                    status: status,
+                    saving: saving,
+                    margin: EdgeInsets.zero,
+                    onPrimaryAction: () => onApplyWholeLesson(
+                      lessonNumber: lesson.number,
+                      quizSheets: lesson.quizSheets,
+                      unlocked: targetUnlock,
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
       ],
     );
   }

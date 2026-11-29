@@ -105,8 +105,9 @@ class StudentHomeSidebar extends StatelessWidget {
             color: _primaryColor,
             child: SafeArea(
               bottom: false,
-              child: SizedBox(
-                height: isPreview ? 145 : 110,
+              // Nessuna altezza fissa: evita clipping logo/nome su iPhone.
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
                 child: isPreview
                     ? Center(
                         child: Column(

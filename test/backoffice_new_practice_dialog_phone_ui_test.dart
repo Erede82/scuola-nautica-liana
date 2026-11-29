@@ -35,6 +35,12 @@ class _SpyCreateRepo extends BackofficeRepositoryMock {
     String? practiceType,
     DateTime? registrationDate,
     bool assignRegistryNumber = true,
+    PracticeRegistryAssignMode? registryAssignMode,
+    int? registryYear,
+    int? manualRegistryNumber,
+    String? registryAssignReason,
+    PracticeRegistryConfirmationStatus? registryConfirmationStatus,
+    bool isHistoricalImport = false,
   }) async {
     createCalls++;
     lastPhone = phone;
@@ -60,6 +66,12 @@ class _SpyCreateRepo extends BackofficeRepositoryMock {
       practiceType: practiceType,
       registrationDate: registrationDate,
       assignRegistryNumber: assignRegistryNumber,
+      registryAssignMode: registryAssignMode,
+      registryYear: registryYear,
+      manualRegistryNumber: manualRegistryNumber,
+      registryAssignReason: registryAssignReason,
+      registryConfirmationStatus: registryConfirmationStatus,
+      isHistoricalImport: isHistoricalImport,
     );
   }
 }

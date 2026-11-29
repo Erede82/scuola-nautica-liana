@@ -40,13 +40,70 @@ abstract class BackofficeRepository {
     /// Se `true` (default), dopo aver creato il dossier assegna anche il numero
     /// di registro via RPC. Per rinnovo/duplicato passare `false`: il fascicolo
     /// viene creato ma NON consuma un numero di registro.
+    ///
+    /// Se [registryAssignMode] è valorizzato, ha priorità su questo flag.
     bool assignRegistryNumber = true,
+
+    /// Modalità esplicita: automatic / manual / none.
+    PracticeRegistryAssignMode? registryAssignMode,
+
+    /// Anno registro esplicito (non derivato dalla sola data odierna).
+    int? registryYear,
+
+    /// Progressivo manuale (richiesto se mode=manual).
+    int? manualRegistryNumber,
+
+    /// Motivazione per assegnazione manuale/storica (audit).
+    String? registryAssignReason,
+
+    /// Classificazione gestionale dopo creazione (opzionale, via RPC admin).
+    PracticeRegistryConfirmationStatus? registryConfirmationStatus,
+
+    /// Import storico: non implica Auth/acquisti; solo metadati lato UI/repo.
+    bool isHistoricalImport = false,
   });
 
   /// Assegna progressivo registro pratiche per anno (RPC server).
+  ///
+  /// [registryYear] esplicito ha priorità sull'anno ricavato dalla data.
   Future<PracticeRegistryAssignment> assignPracticeRegistryNumber({
     required PracticeDossierId practiceDossierId,
     required DateTime registrationDate,
+    int? registryYear,
+  });
+
+  /// Assegnazione manuale/storica (RPC admin-only).
+  Future<PracticeRegistryAssignment> assignPracticeRegistryNumberManual({
+    required PracticeDossierId practiceDossierId,
+    required int registryYear,
+    required int registryNumber,
+    required String reason,
+    DateTime? registrationDate,
+    String source = 'manual',
+  });
+
+  /// Rettifica numero registro già assegnato (RPC admin-only).
+  ///
+  /// Non modifica `practice_number`. Non aggiorna registri ufficiali esterni.
+  Future<PracticeRegistryRectification> rectifyPracticeRegistryNumber({
+    required PracticeDossierId practiceDossierId,
+    required int newRegistryNumber,
+    required String reason,
+    int? registryYear,
+  });
+
+  /// Classificazione gestionale pratica (RPC admin-only).
+  Future<PracticeRegistryConfirmationStatus> setPracticeRegistryConfirmationStatus({
+    required PracticeDossierId practiceDossierId,
+    required PracticeRegistryConfirmationStatus status,
+    String? reason,
+  });
+
+  /// Flag account TEST (RPC admin-only). Non autorizza cancellazioni.
+  Future<bool> setStudentTestAccountFlag({
+    required StudentId studentId,
+    required bool isTestAccount,
+    String? reason,
   });
 
   /// Crea utente Auth lato server (Edge Function) e collega `students.user_id` via RPC.

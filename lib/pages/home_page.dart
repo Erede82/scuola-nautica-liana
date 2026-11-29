@@ -2,16 +2,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../config/extra_public_purchase_access.dart';
 import '../constants/app_branding.dart' show AppBranding;
 import '../data/guida_badge_notifier.dart';
 import '../debug/quiz_flow_debug.dart';
 import '../services/demo_student_enrollment.dart';
+import '../services/device_login_student_access.dart';
 import '../services/guida_reminders_loader.dart';
 import '../services/staff_access_service.dart';
 import '../services/student_area_context.dart';
 import '../utils/staff_area_navigation.dart';
 import '../widgets/dashboard_action_card.dart';
+import '../widgets/liana_drawer_metrics.dart';
 import '../widgets/student_home_sidebar.dart';
+import 'collega_computer_page.dart';
 import 'extra_page.dart';
 import 'feature_placeholder_page.dart';
 import 'guida_page.dart';
@@ -73,13 +77,16 @@ class HomePage extends StatelessWidget {
       builder: (context, constraints) {
         final useFixedSidebar = constraints.maxWidth >= _sidebarBreakpoint;
 
-        return Scaffold(
+        // Root studente: non tornare a login/QR con indietro browser/gesto.
+        return PopScope(
+          canPop: false,
+          child: Scaffold(
           backgroundColor: _backgroundColor,
           appBar: AppBar(
             backgroundColor: _primaryColor,
             foregroundColor: Colors.white,
             centerTitle: true,
-            toolbarHeight: 58,
+            toolbarHeight: 60,
             automaticallyImplyLeading: !useFixedSidebar,
             leading: useFixedSidebar
                 ? null
@@ -96,12 +103,15 @@ class HomePage extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Image.asset(
-                    AppBranding.logoMarkWhite,
-                    height: 32,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.medium,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Image.asset(
+                      AppBranding.logoMarkWhite,
+                      height: 34,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -121,14 +131,19 @@ class HomePage extends StatelessWidget {
           ),
           drawer: useFixedSidebar
               ? null
-              : Drawer(
-                  child: StudentHomeSidebar(
-                    closeDrawerOnNavigate: true,
-                    onOpenPlaceholder: (title, message, icon) {
-                      Navigator.pop(context);
-                      _openPlaceholder(context, title, message, icon);
-                    },
-                  ),
+              : Builder(
+                  builder: (context) {
+                    return Drawer(
+                      width: LianaDrawerMetrics.widthFor(context),
+                      child: StudentHomeSidebar(
+                        closeDrawerOnNavigate: true,
+                        onOpenPlaceholder: (title, message, icon) {
+                          Navigator.pop(context);
+                          _openPlaceholder(context, title, message, icon);
+                        },
+                      ),
+                    );
+                  },
                 ),
           body: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,19 +180,21 @@ class HomePage extends StatelessWidget {
               ),
             ],
           ),
+        ),
         );
       },
     );
   }
 
   List<Widget> _dashboardCardChildren(BuildContext context) {
+    final showQr = canUseStudentDeviceLoginFromContext(context);
     return [
       DashboardActionCard(
         dense: true,
         title: 'Quiz',
         subtitle: 'Lezioni, schede, ripasso errori, esame e statistiche',
         useStudentBrandStyle: true,
-        icon: Icons.quiz_rounded,
+        icon: Icons.directions_boat_rounded,
         onTap: () {
           qfLog('home: tap card Quiz');
           Navigator.push(
@@ -194,7 +211,7 @@ class HomePage extends StatelessWidget {
             title: 'Guida',
             subtitle: 'Comunicazioni della scuola su lezioni e uscite in mare',
             useStudentBrandStyle: true,
-            icon: Icons.event_note_rounded,
+            icon: Icons.explore_rounded,
             badge: unread > 0
                 ? DashboardCardBadge.none
                 : DashboardCardBadge.nuovo,
@@ -211,15 +228,35 @@ class HomePage extends StatelessWidget {
       DashboardActionCard(
         dense: true,
         title: 'Extra',
-        subtitle: 'Video e contenuti aggiuntivi a pagamento',
+        subtitle: ExtraPublicPurchaseAccess.comingSoonSubtitle,
         useStudentBrandStyle: true,
-        icon: Icons.play_circle_outline_rounded,
-        badge: DashboardCardBadge.none,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => const ExtraPage()),
-        ),
+        icon: Icons.video_library_rounded,
+        badge: DashboardCardBadge.prossimamente,
+        onTap: () {
+          if (!ExtraPublicPurchaseAccess.isEnabled) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const ExtraPage()),
+          );
+        },
       ),
+      if (showQr)
+        DashboardActionCard(
+          key: const Key('home_qr_code_card'),
+          dense: true,
+          title: 'QR-Code',
+          subtitle: 'Accedi al computer senza password',
+          useStudentBrandStyle: true,
+          icon: Icons.qr_code_2_rounded,
+          onTap: () {
+            Navigator.push<void>(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const CollegaComputerPage(),
+              ),
+            );
+          },
+        ),
     ];
   }
 }
@@ -479,17 +516,26 @@ class _HomeMainPanel extends StatelessWidget {
                   if (wideCards)
                     const _DesktopDashboardCards()
                   else
-                    SizedBox(
-                      height: gridH,
-                      child: GridView.count(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: _gridCrossSpacing,
-                        mainAxisSpacing: _gridMainSpacing,
-                        childAspectRatio: aspect,
-                        physics: const NeverScrollableScrollPhysics(),
-                        shrinkWrap: true,
-                        children: dashboardChildren(context),
-                      ),
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        studentSession,
+                        staffAccessNotifier,
+                      ]),
+                      builder: (context, _) {
+                        final children = dashboardChildren(context);
+                        return SizedBox(
+                          height: gridH,
+                          child: GridView.count(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: _gridCrossSpacing,
+                            mainAxisSpacing: _gridMainSpacing,
+                            childAspectRatio: aspect,
+                            physics: const NeverScrollableScrollPhysics(),
+                            shrinkWrap: true,
+                            children: children,
+                          ),
+                        );
+                      },
                     ),
                 ],
               ),
@@ -525,7 +571,7 @@ class _HomeMainPanel extends StatelessWidget {
   }
 }
 
-/// Layout desktop: prima riga Quiz + Guida, seconda riga Extra a tutta larghezza.
+/// Layout desktop: riga 1 Quiz+Guida (invariata); riga 2 Extra+QR-Code.
 class _DesktopDashboardCards extends StatelessWidget {
   const _DesktopDashboardCards();
 
@@ -534,91 +580,126 @@ class _DesktopDashboardCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return ListenableBuilder(
+      listenable: Listenable.merge([studentSession, staffAccessNotifier]),
+      builder: (context, _) {
+        final showQr = canUseStudentDeviceLoginFromContext(context);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: SizedBox(
-                height: _rowH,
-                child: DashboardActionCard(
-                  dense: false,
-                  title: 'Quiz',
-                  subtitle:
-                      'Lezioni, schede, ripasso errori, esame e statistiche',
-                  useStudentBrandStyle: true,
-                  icon: Icons.quiz_rounded,
-                  onTap: () {
-                    qfLog('home: tap card Quiz (desktop row)');
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const QuizDashboardPage(),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(width: _gap),
-            Expanded(
-              child: SizedBox(
-                height: _rowH,
-                child: ValueListenableBuilder<int>(
-                  valueListenable: GuidaBadgeNotifier.unreadCount,
-                  builder: (context, unread, _) {
-                    return DashboardActionCard(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: _rowH,
+                    child: DashboardActionCard(
                       dense: false,
-                      title: 'Guida',
+                      title: 'Quiz',
                       subtitle:
-                          'Comunicazioni della scuola su lezioni e uscite in mare',
+                          'Lezioni, schede, ripasso errori, esame e statistiche',
                       useStudentBrandStyle: true,
-                      icon: Icons.event_note_rounded,
-                      badge: unread > 0
-                          ? DashboardCardBadge.none
-                          : DashboardCardBadge.nuovo,
-                      unreadCount: unread > 0 ? unread : null,
-                      onTap: () async {
-                        await Navigator.push<void>(
+                      icon: Icons.directions_boat_rounded,
+                      onTap: () {
+                        qfLog('home: tap card Quiz (desktop row)');
+                        Navigator.push(
                           context,
                           MaterialPageRoute<void>(
-                            builder: (_) => const GuidaPage(),
+                            builder: (_) => const QuizDashboardPage(),
                           ),
                         );
                       },
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: _gap),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: _rowH,
-                child: DashboardActionCard(
-                  dense: false,
-                  title: 'Extra',
-                  subtitle: 'Video e contenuti aggiuntivi a pagamento',
-                  useStudentBrandStyle: true,
-                  icon: Icons.play_circle_outline_rounded,
-                  badge: DashboardCardBadge.none,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(builder: (_) => const ExtraPage()),
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: _gap),
+                Expanded(
+                  child: SizedBox(
+                    height: _rowH,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: GuidaBadgeNotifier.unreadCount,
+                      builder: (context, unread, _) {
+                        return DashboardActionCard(
+                          dense: false,
+                          title: 'Guida',
+                          subtitle:
+                              'Comunicazioni della scuola su lezioni e uscite in mare',
+                          useStudentBrandStyle: true,
+                          icon: Icons.explore_rounded,
+                          badge: unread > 0
+                              ? DashboardCardBadge.none
+                              : DashboardCardBadge.nuovo,
+                          unreadCount: unread > 0 ? unread : null,
+                          onTap: () async {
+                            await Navigator.push<void>(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const GuidaPage(),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: _gap),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: _rowH,
+                    child: DashboardActionCard(
+                      dense: false,
+                      title: 'Extra',
+                      subtitle: ExtraPublicPurchaseAccess.comingSoonSubtitle,
+                      useStudentBrandStyle: true,
+                      icon: Icons.video_library_rounded,
+                      badge: DashboardCardBadge.prossimamente,
+                      onTap: () {
+                        if (!ExtraPublicPurchaseAccess.isEnabled) return;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ExtraPage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                if (showQr) ...[
+                  const SizedBox(width: _gap),
+                  Expanded(
+                    child: SizedBox(
+                      height: _rowH,
+                      child: DashboardActionCard(
+                        key: const Key('home_qr_code_card_desktop'),
+                        dense: false,
+                        title: 'QR-Code',
+                        subtitle: 'Accedi al computer senza password',
+                        useStudentBrandStyle: true,
+                        icon: Icons.qr_code_2_rounded,
+                        onTap: () {
+                          Navigator.push<void>(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const CollegaComputerPage(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }

@@ -12,7 +12,7 @@ bool shouldShowIosStatusSentinel({
 void main() {
   final html = File('${Directory.current.path}/web/index.html').readAsStringSync();
 
-  test('RELEASE.IOS-SENTINEL CSS: 16px Navy, z < splash, pointer-events none', () {
+  test('RELEASE.IOS-SENTINEL CSS: 47px Navy, z < splash, pointer-events none', () {
     expect(html, contains('id="liana-ios-status-sentinel"'));
     expect(
       RegExp(
@@ -23,7 +23,7 @@ void main() {
     );
     expect(
       RegExp(
-        r'#liana-ios-status-sentinel\s*\{[^}]*height:\s*16px',
+        r'#liana-ios-status-sentinel\s*\{[^}]*height:\s*47px',
         multiLine: true,
       ).hasMatch(html),
       isTrue,
@@ -54,7 +54,8 @@ void main() {
           .hasMatch(html),
       isTrue,
     );
-    // Nessun magic height diverso da 16px sul sentinel.
+    // Nessun magic height diverso da 47px sul sentinel.
+    expect(html, isNot(contains('height: 16px')));
     expect(html, isNot(contains('liana-status-area')));
     expect(html, isNot(contains('viewport-fit=cover')));
   });

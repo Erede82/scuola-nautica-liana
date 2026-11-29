@@ -122,6 +122,12 @@ abstract class PracticeCycleRepository {
   });
 
   Future<void> reject({required String requestId});
+
+  /// Staff: chiude il ciclo aperto e ne apre uno vuoto (storico precedente intatto).
+  Future<String> openFresh({
+    required String studentId,
+    required String licenseCategory,
+  });
 }
 
 class PracticeCycleRepositoryUnavailable implements PracticeCycleRepository {
@@ -187,6 +193,19 @@ class PracticeCycleRepositoryUnavailable implements PracticeCycleRepository {
     return Future.error(
       const PracticeCycleException(
         'Solo lo staff può rifiutare una richiesta.',
+        denied: true,
+      ),
+    );
+  }
+
+  @override
+  Future<String> openFresh({
+    required String studentId,
+    required String licenseCategory,
+  }) {
+    return Future.error(
+      const PracticeCycleException(
+        'Solo lo staff può aprire un ciclo pulito.',
         denied: true,
       ),
     );
@@ -310,6 +329,7 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     cycle.importedLessonEventIds
       ..clear()
       ..addAll(merged.importedEventIds);
+    cycle.completedQuestionIds.addAll(merged.completedQuestionIds);
   }
 
   PracticeCycleState _state(PracticeCycleMemoryCycle cycle) {
@@ -560,6 +580,33 @@ class PracticeCycleRepositoryMemory implements PracticeCycleRepository {
     throw const PracticeCycleException('Richiesta non trovata.');
   }
 
+  @override
+  Future<String> openFresh({
+    required String studentId,
+    required String licenseCategory,
+  }) async {
+    _requireStaff();
+    final key = PracticeCycleMemoryStore.key(studentId, licenseCategory);
+    final current = store.open[key];
+    if (current != null) {
+      if (current.requestStatus == 'pending') {
+        current.requestStatus = 'rejected';
+      }
+      store.closed[current.id] = current;
+      store.open.remove(key);
+    }
+    final nextId = store.nextId('cycle');
+    final next = PracticeCycleMemoryCycle(
+      id: nextId,
+      studentId: studentId,
+      licenseCategory: licenseCategory,
+      previousCycleId: current?.id,
+    );
+    next.reconciled = true;
+    store.open[key] = next;
+    return nextId;
+  }
+
   void _requireStaff() {
     if (!callerIsStaff) {
       throw const PracticeCycleException(
@@ -757,6 +804,18 @@ class PracticeCycleRepositorySupabase implements PracticeCycleRepository {
     await _rpc<dynamic>('reject_practice_cycle_request', {
       'p_request_id': requestId,
     });
+  }
+
+  @override
+  Future<String> openFresh({
+    required String studentId,
+    required String licenseCategory,
+  }) async {
+    final raw = await _rpc<dynamic>('staff_open_fresh_practice_cycle', {
+      'p_student_id': studentId,
+      'p_license_category': licenseCategory,
+    });
+    return raw.toString();
   }
 }
 

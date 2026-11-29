@@ -5,10 +5,18 @@ import '../constants/app_branding.dart';
 /// Titolo AppBar: marchio bianco (simbolo) + testo, senza glow o contenitori
 /// semitrasparenti — per fondo blu (home e sezioni allievo).
 class SectionAppBarTitle extends StatelessWidget {
-  const SectionAppBarTitle(this.title, {super.key, this.logoHeight = 24});
+  const SectionAppBarTitle(
+    this.title, {
+    super.key,
+    this.logoHeight = 24,
+    this.showLogo = true,
+  });
 
   final String title;
   final double logoHeight;
+
+  /// Se false: solo testo (es. Accessi studio embedded, logo già a destra/Home).
+  final bool showLogo;
 
   @override
   Widget build(BuildContext context) {
@@ -28,22 +36,26 @@ class SectionAppBarTitle extends StatelessWidget {
     // in larghezza senza rimpicciolire il logo.
     return Row(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-          child: Image.asset(
-            AppBranding.logoMarkWhite,
-            height: logoHeight,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        if (showLogo) ...[
+          Padding(
+            // Margine verticale ampio: status bar iOS translucent non clippa.
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            child: Image.asset(
+              AppBranding.logoMarkWhite,
+              height: logoHeight,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
           ),
-        ),
-        const SizedBox(width: 10),
+          const SizedBox(width: 10),
+        ],
         Flexible(
           child: Text(
             title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
+            softWrap: true,
             style: textStyle.copyWith(height: 1.15),
           ),
         ),

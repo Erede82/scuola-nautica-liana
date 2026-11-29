@@ -150,6 +150,8 @@ class LessonStudyAccessLessonCard extends StatelessWidget {
     required this.status,
     this.saving = false,
     this.onPrimaryAction,
+    this.compactActionLabel = false,
+    this.margin = const EdgeInsets.only(bottom: 10),
   });
 
   final String lessonTitle;
@@ -157,12 +159,19 @@ class LessonStudyAccessLessonCard extends StatelessWidget {
   final bool saving;
   final VoidCallback? onPrimaryAction;
 
+  /// Se true: etichette brevi «Sblocca» / «Blocca» (tab Studio scheda allievo).
+  final bool compactActionLabel;
+  final EdgeInsetsGeometry margin;
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final actionLabel = compactActionLabel
+        ? (status.isUnlockedForAction ? 'Blocca' : 'Sblocca')
+        : status.primaryActionLabel;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: margin,
       decoration: BoxDecoration(
         color: status.backgroundColor,
         borderRadius: BorderRadius.circular(14),
@@ -214,14 +223,72 @@ class LessonStudyAccessLessonCard extends StatelessWidget {
                             : Icons.lock_open_rounded,
                         size: 18,
                       ),
-                label: Text(
-                  saving ? 'Salvataggio…' : status.primaryActionLabel,
-                ),
+                label: Text(saving ? 'Salvataggio…' : actionLabel),
               ),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Griglia lezioni: 2 colonne da [twoColumnMinWidth] in su, altrimenti 1.
+class LessonStudyAccessLessonGrid extends StatelessWidget {
+  const LessonStudyAccessLessonGrid({
+    super.key,
+    required this.children,
+    this.twoColumnMinWidth = 720,
+    this.spacing = 12,
+  });
+
+  final List<Widget> children;
+  final double twoColumnMinWidth;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final twoCol = constraints.maxWidth >= twoColumnMinWidth;
+        if (!twoCol) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) SizedBox(height: spacing),
+                children[i],
+              ],
+            ],
+          );
+        }
+
+        // Prima metà a sinistra, seconda a destra (es. 14 lezioni → 7+7).
+        final mid = (children.length + 1) ~/ 2;
+        final left = children.sublist(0, mid);
+        final right = children.sublist(mid);
+
+        Widget column(List<Widget> items) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) SizedBox(height: spacing),
+                items[i],
+              ],
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: column(left)),
+            SizedBox(width: spacing),
+            Expanded(child: column(right)),
+          ],
+        );
+      },
     );
   }
 }

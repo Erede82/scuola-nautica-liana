@@ -10,6 +10,7 @@ import '../domain/multi_topic_quiz_guards.dart';
 import '../domain/multi_topic_quiz_session.dart';
 import '../domain/multi_topic_quiz_support.dart';
 import '../domain/practice_cycle.dart';
+import '../domain/progressive_lesson_sheets.dart';
 import '../domain/quiz_license_category.dart';
 import '../models/license_models.dart';
 import '../models/quiz_question.dart';
@@ -60,14 +61,22 @@ class _EligibleLesson {
   const _EligibleLesson({
     required this.number,
     required this.title,
-    required this.poolSize,
-    required this.sheetCount,
+    required this.totalQuestions,
+    required this.completedQuestions,
+    required this.remainingQuestions,
+    required this.remainingSheets,
   });
 
   final int number;
   final String title;
-  final int poolSize;
-  final int sheetCount;
+  final int totalQuestions;
+  final int completedQuestions;
+  final int remainingQuestions;
+  final int remainingSheets;
+
+  /// Alias legacy per test/UI che cercano ancora "N schede" residue.
+  int get sheetCount => remainingSheets;
+  int get poolSize => totalQuestions;
 }
 
 class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
@@ -95,7 +104,6 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
 
   List<_EligibleLesson> _eligible = const [];
   Map<int, List<QuizQuestion>> _poolByLesson = const {};
-  Map<int, int> _actionableSheetCountByLesson = const {};
   final Set<int> _selected = {};
 
   /// Generazione load: scarta risposte stale di fetch async precedenti.
@@ -192,30 +200,6 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
             .isUnlocked,
       );
 
-      final eligible = <_EligibleLesson>[];
-      for (final lesson in category.lessons) {
-        final pool = pools[lesson.number] ?? const <QuizQuestion>[];
-        final hasPool = pool.isNotEmpty;
-        final sheetCount = actionableCounts[lesson.number] ?? 0;
-        final unlocked = sheetCount > 0;
-        if (!isLessonEligibleForMultiTopic(
-          categoryId: widget.categoryId,
-          hasQuestionPool: hasPool,
-          isUnlocked: unlocked,
-          availableSheetCount: sheetCount,
-        )) {
-          continue;
-        }
-        eligible.add(
-          _EligibleLesson(
-            number: lesson.number,
-            title: lesson.title,
-            poolSize: pool.length,
-            sheetCount: sheetCount,
-          ),
-        );
-      }
-
       var historyReady = false;
       var historyFailed = false;
       try {
@@ -249,10 +233,41 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
         practiceFailed = true;
       }
 
+      final perSheet =
+          questionsPerSheetForLicenseCategory(widget.categoryId);
+      final eligible = <_EligibleLesson>[];
+      for (final lesson in category.lessons) {
+        final pool = pools[lesson.number] ?? const <QuizQuestion>[];
+        final hasPool = pool.isNotEmpty;
+        // Unlock resta sul catalogo study_access ∩ quiz_sets (gate autorizzativo).
+        final unlocked = (actionableCounts[lesson.number] ?? 0) > 0;
+        if (!isLessonEligibleForMultiTopic(
+          categoryId: widget.categoryId,
+          hasQuestionPool: hasPool,
+          isUnlocked: unlocked,
+        )) {
+          continue;
+        }
+        final summary = summarizeProgressiveLessonBank(
+          lessonPool: pool,
+          completedQuestionIds: practiceCompleted,
+          questionsPerSheet: perSheet,
+        );
+        eligible.add(
+          _EligibleLesson(
+            number: lesson.number,
+            title: lesson.title,
+            totalQuestions: summary.totalQuestions,
+            completedQuestions: summary.completedQuestions,
+            remainingQuestions: summary.remainingQuestions,
+            remainingSheets: summary.remainingSheets,
+          ),
+        );
+      }
+
       if (!_isCurrentGeneration(generation)) return;
       setState(() {
         _poolByLesson = pools;
-        _actionableSheetCountByLesson = actionableCounts;
         _historyReady = historyReady;
         _historyFailed = historyFailed;
         _practiceReady = practiceReady;
@@ -273,7 +288,6 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
         _loading = false;
         _loadError = 'Impossibile caricare gli argomenti. Riprova.';
         _eligible = const [];
-        _actionableSheetCountByLesson = const {};
         _historyReady = false;
         _historyFailed = false;
         _practiceReady = false;
@@ -331,14 +345,6 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
       mounted && generation == _loadGeneration;
 
   LessonQuizRules? get _rules => lessonQuizRulesForCategory(widget.categoryId);
-
-  int get _catalogActionableTotal {
-    if (_selected.length < 2) return 0;
-    return sumSelectedLessonSheetCounts(
-      sheetCountByLesson: _actionableSheetCountByLesson,
-      selectedLessonNumbers: _selected,
-    );
-  }
 
   /// Schede ancora generabili dalle domande non ancora risposte.
   ///
@@ -470,9 +476,11 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
     if (_selected.length < 2) {
       return 'Seleziona almeno 2 argomenti per continuare.';
     }
-    final catalog = _catalogActionableTotal;
-    if (catalog < 1) {
-      return 'Nessuna scheda disponibile per gli argomenti selezionati.';
+    final selectedHavePool = _selected.any(
+      (n) => (_poolByLesson[n] ?? const <QuizQuestion>[]).isNotEmpty,
+    );
+    if (!selectedHavePool) {
+      return 'Nessuna domanda disponibile per gli argomenti selezionati.';
     }
     final total = _totalSheetsOrNull ?? 0;
     if (total < 1 && _categoryPathComplete) {
@@ -687,7 +695,11 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
                 ),
               ),
               subtitle: Text(
-                '${lesson.title} · ${lesson.sheetCount} schede',
+                '${lesson.title} · '
+                '${lesson.totalQuestions} domande · '
+                '${lesson.completedQuestions} esercitate · '
+                '${lesson.remainingQuestions} residue · '
+                '${lesson.remainingSheets} schede',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: _textPrimaryColor.withValues(alpha: 0.8),
                 ),

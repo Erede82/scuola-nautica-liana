@@ -73,76 +73,53 @@ void main() {
       expect(logoutRect.bottom, lessThanOrEqualTo(844 + 1));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('390×844: QR Code assente dal drawer admin', (tester) async {
+      await _pumpAdmin(tester, const Size(390, 844));
+      await tester.tap(find.byTooltip('Apri il menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('QR Code'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 
-  group('BO-MOBILE.2-A barra moduli', () {
-    testWidgets('390×844: frecce presenti e swipe verso Impostazioni', (
+  group('BO-MOBILE.2-A barra unica moduli', () {
+    testWidgets('390×844: niente carosello, Home e menu presenti', (
       tester,
     ) async {
       await _pumpAdmin(tester, const Size(390, 844));
       await _openModuleFromDashboard(tester, moduleTitle: 'Allievi');
-      expect(find.byType(BackofficeHorizontalSectionBar), findsOneWidget);
-
-      final right = find.byKey(
-        const ValueKey('backoffice-section-scroll-right'),
-      );
-      final left = find.byKey(const ValueKey('backoffice-section-scroll-left'));
-      expect(right, findsOneWidget);
-      expect(left, findsOneWidget);
-
-      expect(tester.widget<IconButton>(left).onPressed, isNull);
-      expect(tester.widget<IconButton>(right).onPressed, isNotNull);
-
-      await tester.tap(right);
-      await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(left).onPressed, isNotNull);
+      expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);
+      expect(find.byKey(const ValueKey('admin-module-home')), findsOneWidget);
+      expect(find.byTooltip('Apri il menu'), findsWidgets);
       expect(
-        tester
-            .widget<ChoiceChip>(
-              find.byKey(const ValueKey('admin-module-tab-practices')),
-            )
-            .selected,
-        isTrue,
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Allievi'),
+        ),
+        findsOneWidget,
       );
 
-      final settingsTab = find.byKey(
-        const ValueKey('admin-module-tab-settings'),
-      );
-      await tester.scrollUntilVisible(
-        settingsTab,
-        160,
-        scrollable: find.descendant(
-          of: find.byType(BackofficeHorizontalSectionBar),
-          matching: find.byType(Scrollable),
-        ),
-      );
+      await tester.tap(find.byKey(const ValueKey('admin-module-home')));
       await tester.pumpAndSettle();
-      expect(settingsTab.hitTestable(), findsOneWidget);
+      expect(find.text('Pannello amministrativo'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('768×1024: frecce presenti se overflow', (tester) async {
+    testWidgets('768×1024: barra moduli orizzontale assente', (tester) async {
       await _pumpAdmin(tester, const Size(768, 1024));
       await _openModuleFromDashboard(tester, moduleTitle: 'Allievi');
-      expect(
-        find.byKey(const ValueKey('backoffice-section-scroll-right')),
-        findsOneWidget,
-      );
+      expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('1366×768: navigazione moduli invariata', (tester) async {
+    testWidgets('1366×768: Home riporta al pannello', (tester) async {
       await _pumpAdmin(tester, const Size(1366, 768));
       await _openModuleFromDashboard(tester, moduleTitle: 'Allievi');
-      expect(find.byType(BackofficeHorizontalSectionBar), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('admin-module-tab-students')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('admin-module-tab-practices')),
-        findsOneWidget,
-      );
+      expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('admin-module-home')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pannello amministrativo'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   });
@@ -206,9 +183,7 @@ void main() {
   });
 
   group('BO-MOBILE.2-A Pagamenti online', () {
-    testWidgets('rimuove testi informativi e mantiene riepilogo', (
-      tester,
-    ) async {
+    testWidgets('rimuove placeholder e mostra assenza dati', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(body: OnlinePaymentsAdminPage(embedded: true)),
@@ -216,9 +191,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Pagamenti online'), findsWidgets);
       expect(find.text('Riepilogo'), findsOneWidget);
-      expect(find.text('Ordini in attesa'), findsOneWidget);
+      expect(find.textContaining('Nessun dato disponibile'), findsOneWidget);
+      expect(find.text('Ordini in attesa'), findsNothing);
+      expect(find.textContaining('Placeholder'), findsNothing);
       expect(
         find.textContaining('Ordini online, link pagamento'),
         findsNothing,

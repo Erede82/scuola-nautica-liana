@@ -71,7 +71,7 @@ Future<void> initializeStaffAccess() async {
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((
       _,
     ) {
-      if (registrationInProgress.value) return;
+      if (registrationInProgress.value || deviceLoginInProgress.value) return;
       unawaited(refreshStaffAccess());
     });
   }
@@ -80,7 +80,7 @@ Future<void> initializeStaffAccess() async {
 }
 
 void _onLocalSessionChanged() {
-  if (registrationInProgress.value) return;
+  if (registrationInProgress.value || deviceLoginInProgress.value) return;
   unawaited(refreshStaffAccess());
 }
 

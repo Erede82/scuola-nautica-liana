@@ -9,9 +9,9 @@ import '../services/auth_logout_navigation.dart';
 import '../services/demo_student_enrollment.dart';
 import '../services/staff_access_service.dart';
 import '../utils/admin_access_utils.dart';
-import '../widgets/backoffice/backoffice_horizontal_section_bar.dart';
 import '../widgets/backoffice/backoffice_new_practice_dialog.dart';
 import '../widgets/branded_app_bar_title.dart';
+import '../widgets/liana_drawer_metrics.dart';
 import '../widgets/staff/staff_access_gate.dart';
 import 'account_hub_page.dart';
 import 'backoffice/accounting_payments_directory_page.dart';
@@ -19,6 +19,7 @@ import 'backoffice/guidance_appointments_directory_page.dart';
 import 'backoffice/online_payments_admin_page.dart';
 import 'backoffice/practice_dossiers_directory_page.dart';
 import 'backoffice/school_management_shell_page.dart';
+import 'backoffice/school_workstations_admin_page.dart';
 import 'backoffice/settings_directory_page.dart';
 import 'backoffice/student_360_direct_page.dart';
 import 'backoffice/video_courses_admin_page.dart';
@@ -223,14 +224,18 @@ class AdminHomePage extends StatelessWidget {
           );
         }
 
-        return Scaffold(
+        // Root admin: non tornare a login/QR con indietro browser/gesto.
+        return PopScope(
+          canPop: false,
+          child: Scaffold(
           backgroundColor: _backgroundColor,
           appBar: AppBar(
             backgroundColor: _primaryColor,
             foregroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
             centerTitle: false,
-            toolbarHeight: kToolbarHeight,
+            // Altezza extra: logo ufficiale intero sotto status bar iOS.
+            toolbarHeight: 60,
             titleSpacing: 4,
             automaticallyImplyLeading: false,
             leading: Builder(
@@ -243,7 +248,7 @@ class AdminHomePage extends StatelessWidget {
             ),
             title: const AdminPanelAppBarTitle(
               title: 'Pannello amministrativo',
-              logoHeight: 32,
+              logoHeight: 34,
             ),
           ),
           drawer: _AdminDrawer(
@@ -257,7 +262,10 @@ class AdminHomePage extends StatelessWidget {
               );
             },
           ),
+          // top:false — AppBar gestisce già la status bar; SafeArea(top)
+          // con safe-area iOS creava inset doppio e hit disallineati.
           body: SafeArea(
+            top: false,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final viewportWidth = constraints.maxWidth;
@@ -425,6 +433,7 @@ class AdminHomePage extends StatelessWidget {
               },
             ),
           ),
+        ),
         );
       },
     );
@@ -672,7 +681,7 @@ class _ManagementModulePage extends StatefulWidget {
 }
 
 class _ManagementModulePageState extends State<_ManagementModulePage> {
-  late _ManagementModuleKind _activeModule = widget.initialModule;
+  late final _ManagementModuleKind _activeModule = widget.initialModule;
   final GlobalKey<SchoolManagementShellPageState> _studentsShellKey =
       GlobalKey<SchoolManagementShellPageState>();
   StudentId? _shellBootstrapStudentId;
@@ -701,44 +710,45 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
-        titleSpacing: 12,
-        toolbarHeight: module.kind == _ManagementModuleKind.studyAccess
-            ? 64
-            : kToolbarHeight,
-        title: module.kind == _ManagementModuleKind.studyAccess
-            ? SectionAppBarTitle(module.title, logoHeight: 32)
-            : Text(module.title),
+        titleSpacing: 4,
+        toolbarHeight: 60,
+        automaticallyImplyLeading: false,
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: const Icon(Icons.menu_rounded),
+            color: Colors.white,
+            tooltip: 'Apri il menu',
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: SectionAppBarTitle(module.title, logoHeight: 34),
         actions: [
           TextButton.icon(
+            key: const ValueKey('admin-module-home'),
             onPressed: () => Navigator.of(context).pop(),
-            icon: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Image.asset(
-                AppBranding.logoMarkWhite,
-                height: 28,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (context, error, stackTrace) => const Icon(
-                  Icons.home_outlined,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
-            ),
+            icon: const Icon(Icons.home_outlined, color: Colors.white, size: 22),
             label: const Text('Home', style: TextStyle(color: Colors.white)),
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: Column(
-        children: [
-          _ModuleSwitcher(
-            activeModule: _activeModule,
-            onChanged: (next) => setState(() => _activeModule = next),
-          ),
-          Expanded(child: _buildModuleContent(module)),
-        ],
+      drawer: _AdminDrawer(
+        onOpenPlaceholder: (title, message, icon) {
+          Navigator.pop(context);
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => FeaturePlaceholderPage(
+                title: title,
+                message: message,
+                icon: icon,
+                tagLabel: 'In arrivo',
+              ),
+            ),
+          );
+        },
       ),
+      // Barra moduli orizzontale rimossa: sezioni da drawer / Home.
+      body: _buildModuleContent(module),
     );
   }
 
@@ -810,54 +820,6 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
   }
 }
 
-class _ModuleSwitcher extends StatelessWidget {
-  const _ModuleSwitcher({required this.activeModule, required this.onChanged});
-
-  final _ManagementModuleKind activeModule;
-  final ValueChanged<_ManagementModuleKind> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final selectedIndex = _managementModules.indexWhere(
-      (m) => m.kind == activeModule,
-    );
-    return BackofficeHorizontalSectionBar(
-      itemCount: _managementModules.length,
-      selectedIndex: selectedIndex < 0 ? null : selectedIndex,
-      itemLabels: [for (final module in _managementModules) module.title],
-      onNavigateToIndex: (index) {
-        if (index < 0 || index >= _managementModules.length) return;
-        onChanged(_managementModules[index].kind);
-      },
-      itemBuilder: (context, index) {
-        final module = _managementModules[index];
-        final selected = module.kind == activeModule;
-        return ChoiceChip(
-          key: ValueKey<String>('admin-module-tab-${module.kind.name}'),
-          selected: selected,
-          onSelected: (_) => onChanged(module.kind),
-          avatar: Icon(
-            module.icon,
-            size: 18,
-            color: selected ? Colors.white : AdminHomePage._primaryColor,
-          ),
-          label: Text(module.title),
-          labelStyle: TextStyle(
-            color: selected ? Colors.white : AdminHomePage._textPrimaryColor,
-            fontWeight: FontWeight.w800,
-          ),
-          selectedColor: AdminHomePage._primaryColor,
-          backgroundColor: Colors.white,
-          side: BorderSide(
-            color: selected ? AdminHomePage._primaryColor : AppVisual.border,
-          ),
-          showCheckmark: false,
-        );
-      },
-    );
-  }
-}
-
 class _AdminDrawer extends StatelessWidget {
   const _AdminDrawer({required this.onOpenPlaceholder});
 
@@ -872,6 +834,7 @@ class _AdminDrawer extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Drawer(
+      width: LianaDrawerMetrics.widthFor(context),
       backgroundColor: _backgroundColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -888,20 +851,30 @@ class _AdminDrawer extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Image.asset(
-                          AppBranding.logoMarkWhite,
-                          height: 48,
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.high,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const SizedBox.shrink(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Image.asset(
+                            AppBranding.logoMarkWhite,
+                            height: 44,
+                            width: 44,
+                            fit: BoxFit.contain,
+                            alignment: Alignment.center,
+                            filterQuality: FilterQuality.high,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const SizedBox.shrink(),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Text(
                         'Area amministrativa',
                         textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: textTheme.titleMedium?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
@@ -912,6 +885,9 @@ class _AdminDrawer extends StatelessWidget {
                       Text(
                         AppBranding.inAppName,
                         textAlign: TextAlign.center,
+                        maxLines: 2,
+                        softWrap: true,
+                        overflow: TextOverflow.ellipsis,
                         style: textTheme.bodySmall?.copyWith(
                           color: Colors.white.withValues(alpha: 0.92),
                           fontWeight: FontWeight.w600,
@@ -935,7 +911,13 @@ class _AdminDrawer extends StatelessWidget {
                 _DrawerItem(
                   icon: Icons.space_dashboard_rounded,
                   label: 'Home admin',
-                  onTap: () => Navigator.pop(context),
+                  onTap: () {
+                    final nav = Navigator.of(context);
+                    nav.pop(); // chiude drawer
+                    if (nav.canPop()) {
+                      nav.popUntil((route) => route.isFirst);
+                    }
+                  },
                 ),
                 _DrawerItem(
                   icon: Icons.manage_accounts_rounded,
@@ -993,6 +975,24 @@ class _AdminDrawer extends StatelessWidget {
                     );
                   },
                 ),
+                // QR admin nascosto: approve Edge solo studente; niente QR
+                // da inquadrare sullo stesso iPhone. QR Login studente resta.
+                // «Computer della scuola» nascosto: pairing/kiosk abbandonati
+                // (QR universale). Pagina e Edge restano in repo, non distrutti.
+                if (SchoolWorkstationsAdminPage.featureEnabled)
+                  _DrawerItem(
+                    icon: Icons.computer_rounded,
+                    label: 'Computer della scuola',
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SchoolWorkstationsAdminPage(),
+                        ),
+                      );
+                    },
+                  ),
                 _DrawerItem(
                   icon: Icons.settings_suggest_rounded,
                   label: 'Configurazioni',

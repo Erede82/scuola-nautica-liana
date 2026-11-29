@@ -1,5 +1,6 @@
 import 'backoffice_enums.dart';
 import 'ids.dart';
+import 'practice_registry_admin.dart';
 
 /// Fascicolo documenti / pratica patente (dopo superamento esami, dove applicabile).
 ///
@@ -22,6 +23,8 @@ class PracticeLicenseDossier {
     this.authorityNotes,
     this.lastCheckedAt,
     this.updatedByStaffId,
+    this.registryConfirmationStatus =
+        PracticeRegistryConfirmationStatus.provvisorio,
   });
 
   final PracticeDossierId id;
@@ -44,6 +47,9 @@ class PracticeLicenseDossier {
   final String? authorityNotes;
   final DateTime? lastCheckedAt;
   final StaffId? updatedByStaffId;
+
+  /// Classificazione gestionale registro (non ufficiale esterno).
+  final PracticeRegistryConfirmationStatus registryConfirmationStatus;
 }
 
 class StudentDocument {

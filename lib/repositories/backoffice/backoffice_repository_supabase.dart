@@ -199,9 +199,9 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
   }
 
   String _formatCreateStudentError(Object e) {
-    final duplicateCf = friendlyStudentWriteError(e);
-    if (duplicateCf != null) {
-      return duplicateCf;
+    final friendly = friendlyStudentWriteError(e);
+    if (friendly != null) {
+      return friendly;
     }
     if (e is PostgrestException) {
       final code = e.code?.toString() ?? '';
@@ -211,15 +211,19 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
           msg.toLowerCase().contains('duplicate')) {
         return 'Esiste già un allievo con gli stessi dati univoci (es. email).';
       }
-      return msg;
+      // Evita dettagli PostgREST grezzi nell'UI ordinaria.
+      debugPrint('createBackofficeStudent PostgrestException: $code $msg');
+      return 'Operazione non riuscita. Controlla i campi e riprova.';
     }
-    return e.toString();
+    debugPrint('createBackofficeStudent error: $e');
+    return 'Operazione non riuscita. Controlla i campi e riprova.';
   }
 
   @override
   Future<PracticeRegistryAssignment> assignPracticeRegistryNumber({
     required PracticeDossierId practiceDossierId,
     required DateTime registrationDate,
+    int? registryYear,
   }) async {
     final iso = dateOnlyIso(registrationDate);
     if (iso == null) {
@@ -231,9 +235,129 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
         params: <String, dynamic>{
           'p_practice_dossier_id': practiceDossierId,
           'p_registration_date': iso,
+          'p_registry_year': registryYear,
         },
       );
       return PracticeRegistryAssignment.fromRpc(raw);
+    } on PostgrestException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<PracticeRegistryAssignment> assignPracticeRegistryNumberManual({
+    required PracticeDossierId practiceDossierId,
+    required int registryYear,
+    required int registryNumber,
+    required String reason,
+    DateTime? registrationDate,
+    String source = 'manual',
+  }) async {
+    if (!isValidPracticeRegistryNumberInput(registryNumber)) {
+      throw ArgumentError('Numero registro non valido.');
+    }
+    if (registryYear < 2000 || registryYear > 2100) {
+      throw ArgumentError('Anno registro non valido.');
+    }
+    final trimmed = reason.trim();
+    if (trimmed.length < 5) {
+      throw ArgumentError('Motivazione obbligatoria (minimo 5 caratteri).');
+    }
+    try {
+      final raw = await _client.rpc(
+        'assign_practice_registry_number_manual',
+        params: <String, dynamic>{
+          'p_practice_dossier_id': practiceDossierId,
+          'p_registry_year': registryYear,
+          'p_registry_number': registryNumber,
+          'p_reason': trimmed,
+          'p_registration_date': dateOnlyIso(registrationDate),
+          'p_source': source,
+        },
+      );
+      return PracticeRegistryAssignment.fromRpc(raw);
+    } on PostgrestException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<PracticeRegistryRectification> rectifyPracticeRegistryNumber({
+    required PracticeDossierId practiceDossierId,
+    required int newRegistryNumber,
+    required String reason,
+    int? registryYear,
+  }) async {
+    if (!isValidPracticeRegistryNumberInput(newRegistryNumber)) {
+      throw ArgumentError('Numero registro non valido.');
+    }
+    final trimmed = reason.trim();
+    if (trimmed.length < 5) {
+      throw ArgumentError('Motivazione obbligatoria (minimo 5 caratteri).');
+    }
+    try {
+      final raw = await _client.rpc(
+        'rectify_practice_registry_number',
+        params: <String, dynamic>{
+          'p_practice_dossier_id': practiceDossierId,
+          'p_new_registry_number': newRegistryNumber,
+          'p_reason': trimmed,
+          'p_registry_year': registryYear,
+        },
+      );
+      return PracticeRegistryRectification.fromRpc(raw);
+    } on PostgrestException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<PracticeRegistryConfirmationStatus>
+      setPracticeRegistryConfirmationStatus({
+    required PracticeDossierId practiceDossierId,
+    required PracticeRegistryConfirmationStatus status,
+    String? reason,
+  }) async {
+    try {
+      final raw = await _client.rpc(
+        'set_practice_registry_confirmation_status',
+        params: <String, dynamic>{
+          'p_practice_dossier_id': practiceDossierId,
+          'p_status': status.dbValue,
+          'p_reason': reason?.trim(),
+        },
+      );
+      if (raw is! Map) {
+        throw StateError('Risposta classificazione pratica non valida.');
+      }
+      final m = Map<String, dynamic>.from(raw);
+      return PracticeRegistryConfirmationStatusCodec.fromDb(
+        m['registry_confirmation_status'] as String?,
+      );
+    } on PostgrestException catch (e) {
+      throw StateError(e.message);
+    }
+  }
+
+  @override
+  Future<bool> setStudentTestAccountFlag({
+    required StudentId studentId,
+    required bool isTestAccount,
+    String? reason,
+  }) async {
+    try {
+      final raw = await _client.rpc(
+        'set_student_test_account_flag',
+        params: <String, dynamic>{
+          'p_student_id': studentId,
+          'p_is_test_account': isTestAccount,
+          'p_reason': reason?.trim(),
+        },
+      );
+      if (raw is! Map) {
+        throw StateError('Risposta flag TEST non valida.');
+      }
+      return Map<String, dynamic>.from(raw)['is_test_account'] == true;
     } on PostgrestException catch (e) {
       throw StateError(e.message);
     }
@@ -261,6 +385,12 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
     String? practiceType,
     DateTime? registrationDate,
     bool assignRegistryNumber = true,
+    PracticeRegistryAssignMode? registryAssignMode,
+    int? registryYear,
+    int? manualRegistryNumber,
+    String? registryAssignReason,
+    PracticeRegistryConfirmationStatus? registryConfirmationStatus,
+    bool isHistoricalImport = false,
   }) async {
     final fn = firstName.trim();
     final ln = lastName.trim();
@@ -349,8 +479,16 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
       }
     }
 
+    // Data effettiva iscrizione: stessa scelta della pratica, non created_at.
+    // Solo su nuova anagrafica (questo INSERT). Non sovrascrive iscritti esistenti.
+    final enrollmentIso = dateOnlyIso(registrationDate);
+    if (enrollmentIso != null) {
+      insertPayload['enrollment_date'] = enrollmentIso;
+    }
+
     late final Map<String, dynamic> row;
     try {
+      // Dopo migrazione enrollment_date: nessun retry silenzioso se la scrittura fallisce.
       row = await _client
           .from('students')
           .insert(insertPayload)
@@ -379,17 +517,80 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
             .select('id')
             .single();
         final dossierId = inserted['id'] as String;
-        if (assignRegistryNumber) {
-          try {
-            final assign = await assignPracticeRegistryNumber(
+        final mode =
+            registryAssignMode ??
+            (assignRegistryNumber
+                ? PracticeRegistryAssignMode.automatic
+                : PracticeRegistryAssignMode.none);
+        final effectiveYear =
+            registryYear ??
+            practiceRegistryYearFromRegistrationDate(registrationDate);
+        try {
+          switch (mode) {
+            case PracticeRegistryAssignMode.none:
+              break;
+            case PracticeRegistryAssignMode.automatic:
+              final assign = await assignPracticeRegistryNumber(
+                practiceDossierId: dossierId,
+                registrationDate: registrationDate!,
+                registryYear: effectiveYear,
+              );
+              assignedRegistryCode = assign.registryCode;
+            case PracticeRegistryAssignMode.manual:
+              final n = manualRegistryNumber;
+              if (n == null || !isValidPracticeRegistryNumberInput(n)) {
+                throw ArgumentError('Numero registro manuale non valido.');
+              }
+              if (effectiveYear == null) {
+                throw ArgumentError('Anno registro obbligatorio.');
+              }
+              final assign = await assignPracticeRegistryNumberManual(
+                practiceDossierId: dossierId,
+                registryYear: effectiveYear,
+                registryNumber: n,
+                reason:
+                    (registryAssignReason?.trim().isNotEmpty ?? false)
+                    ? registryAssignReason!.trim()
+                    : (isHistoricalImport
+                          ? 'Inserimento pratica storica'
+                          : 'Assegnazione manuale registro'),
+                registrationDate: registrationDate,
+                source: isHistoricalImport ? 'historical' : 'manual',
+              );
+              assignedRegistryCode = assign.registryCode;
+          }
+          if (registryConfirmationStatus != null) {
+            await setPracticeRegistryConfirmationStatus(
               practiceDossierId: dossierId,
-              registrationDate: registrationDate!,
+              status: registryConfirmationStatus,
+              reason: isHistoricalImport
+                  ? 'Classificazione pratica storica'
+                  : 'Classificazione alla creazione',
             );
-            assignedRegistryCode = assign.registryCode;
-          } catch (e) {
-            registryAssignmentNote = e is StateError ? e.message : e.toString();
+          }
+        } catch (e) {
+          registryAssignmentNote = e is StateError
+              ? e.message
+              : e is ArgumentError
+              ? (e.message?.toString() ?? e.toString())
+              : e.toString();
+          if (mode == PracticeRegistryAssignMode.manual) {
+            try {
+              await _client
+                  .from('practice_dossiers')
+                  .delete()
+                  .eq('id', dossierId);
+            } catch (_) {}
+            try {
+              await _client.from('students').delete().eq('id', studentId);
+            } catch (_) {}
+            throw StateError(
+              'Assegnazione manuale registro fallita: $registryAssignmentNote',
+            );
           }
         }
+      } on StateError {
+        rethrow;
       } catch (e) {
         try {
           await _client.from('students').delete().eq('id', studentId);
@@ -2108,13 +2309,12 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
         ? row?.authorityNotes
         : authorityNotes!.trim();
 
+    // Non includere registry_* / registry_confirmation_status:
+    // solo RPC admin (assign/rectify/classificazione) con guard DB.
     await _client.from('practice_dossiers').upsert({
       'student_id': studentId,
       'practice_type': row?.practiceType ?? 'new_license',
       'registration_date': dateOnlyIso(row?.registrationDate),
-      'registry_year': row?.registryYear,
-      'registry_number': row?.registryNumber,
-      'registry_code': row?.registryCode,
       'practice_number': mergedPractice,
       'license_number': mergedLicense,
       'issue_date': dateOnlyIso(mergedIssue),

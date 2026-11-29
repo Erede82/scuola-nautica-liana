@@ -144,11 +144,12 @@ MultiTopicQuizAttemptSubmission buildMultiTopicQuizAttemptSubmission({
       'Categoria Multischeda non supportata.',
     );
   }
-  if (questions.length != rules.questionsPerSheet) {
+  // Ultima scheda progressiva: consentita più corta (1..max), mai oltre il formato.
+  if (questions.isEmpty || questions.length > rules.questionsPerSheet) {
     throw ArgumentError.value(
       questions.length,
       'questions',
-      'La scheda richiede esattamente ${rules.questionsPerSheet} domande.',
+      'La scheda richiede da 1 a ${rules.questionsPerSheet} domande.',
     );
   }
   if (userAnswers.length != questions.length) {

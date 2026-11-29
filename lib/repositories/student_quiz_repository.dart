@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_config.dart';
 import '../data/quiz_question_mapper.dart';
 import '../data/supabase/dto/question_row.dart';
+import '../data/supabase/postgrest_page.dart';
 import '../domain/exam_question_selection.dart';
 import '../domain/lesson_sheet_catalog_filter.dart';
 import '../models/lesson_quiz_sheet_content.dart';
@@ -55,9 +56,11 @@ abstract class StudentQuizRepository {
     required LicenseCategoryId categoryId,
   });
 
-  /// Domande Multischeda per categoria e elenco `lesson_number`.
+  /// Domande Multischeda/Lezioni per categoria e elenco `lesson_number`.
   ///
   /// Esclude naturalmente le domande con `lesson_number IS NULL` (non nel filtro).
+  /// Pagina oltre il limite PostgREST (1000) così lista e Multischeda ricevono
+  /// lo stesso banco completo usato dal dettaglio di una sola lezione.
   Future<Map<int, List<QuizQuestion>>> fetchQuestionsForLessons({
     required LicenseCategoryId categoryId,
     required List<int> lessonNumbers,
@@ -342,6 +345,26 @@ class StudentQuizRepositorySupabase implements StudentQuizRepository {
     return distinctLessonSheetNumbersFromPairs(pairs);
   }
 
+  Future<Set<String>> _fetchPracticeBankExclusionIds() async {
+    try {
+      final res = await _client
+          .from('practice_question_bank_exclusions')
+          .select('question_id');
+      final out = <String>{};
+      for (final row in res as List<dynamic>) {
+        if (row is! Map) continue;
+        final id = row['question_id']?.toString().trim() ?? '';
+        if (id.isNotEmpty) out.add(id);
+      }
+      return out;
+    } catch (err, st) {
+      debugPrint(
+        'StudentQuizRepository.practice_bank_exclusions: $err\n$st',
+      );
+      return const {};
+    }
+  }
+
   @override
   Future<Map<int, List<QuizQuestion>>> fetchQuestionsForLessons({
     required LicenseCategoryId categoryId,
@@ -352,21 +375,31 @@ class StudentQuizRepositorySupabase implements StudentQuizRepository {
     final lessons = lessonNumbers.where((n) => n > 0).toSet().toList()..sort();
     if (lessons.isEmpty) return {};
 
-    final res = await _client
-        .from('questions')
-        .select(_questionSelectColumns)
-        .eq('license_category', dbCategory)
-        .inFilter('lesson_number', lessons);
+    final excluded = await _fetchPracticeBankExclusionIds();
+    final pages = await collectPostgrestPages(
+      fetchPage: (from, to) async {
+        final res = await _client
+            .from('questions')
+            .select(_questionSelectColumns)
+            .eq('license_category', dbCategory)
+            .inFilter('lesson_number', lessons)
+            .order('lesson_number', ascending: true)
+            .order('id', ascending: true)
+            .range(from, to);
+        return res as List<dynamic>;
+      },
+    );
 
     final poolByLesson = <int, List<QuizQuestion>>{
       for (final lesson in lessons) lesson: <QuizQuestion>[],
     };
-    for (final row in res as List<dynamic>) {
+    for (final map in pages) {
       try {
-        final map = Map<String, dynamic>.from(row as Map);
         final questionRow = QuestionRow.fromJson(map);
         final question = QuizQuestionMapper.fromRow(questionRow);
         if (question == null) continue;
+        final id = question.id.trim();
+        if (id.isEmpty || excluded.contains(id)) continue;
         final lesson = question.lessonNumber;
         if (!poolByLesson.containsKey(lesson)) continue;
         poolByLesson[lesson]!.add(question);

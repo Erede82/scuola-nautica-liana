@@ -559,7 +559,11 @@ class _LoginPageState extends State<LoginPage> {
         controller: _emailCtrl,
         focusNode: _emailFocus,
         keyboardType: TextInputType.emailAddress,
+        textCapitalization: TextCapitalization.none,
         autocorrect: false,
+        enableSuggestions: false,
+        autofillHints: const [AutofillHints.username, AutofillHints.email],
+        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
         decoration: _decoration('Email'),
         textInputAction: TextInputAction.next,
         onFieldSubmitted: (_) {
@@ -581,6 +585,8 @@ class _LoginPageState extends State<LoginPage> {
         controller: _passwordCtrl,
         focusNode: _passwordFocus,
         obscureText: _obscure,
+        autofillHints: const [AutofillHints.password],
+        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
         decoration: _decoration('Password').copyWith(
           suffixIcon: IconButton(
             key: const Key('login_password_visibility'),
@@ -597,6 +603,7 @@ class _LoginPageState extends State<LoginPage> {
         textInputAction: TextInputAction.done,
         onFieldSubmitted: (_) {
           if (_loading) return;
+          FocusManager.instance.primaryFocus?.unfocus();
           _submit();
         },
         validator: (v) {

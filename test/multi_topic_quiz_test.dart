@@ -182,7 +182,7 @@ void main() {
       );
     });
 
-    test('9b. pool + unlocked + 0 sheets → not selectable', () {
+    test('9b. pool + unlocked + 0 schede residue progressive → ancora selezionabile', () {
       expect(
         isLessonEligibleForMultiTopic(
           categoryId: LicenseCategoryId.motore,
@@ -190,7 +190,7 @@ void main() {
           isUnlocked: true,
           availableSheetCount: 0,
         ),
-        isFalse,
+        isTrue,
       );
     });
 
@@ -1167,8 +1167,8 @@ void main() {
     });
   });
 
-  group('Multischeda eligibility requires actionable sheets', () {
-    test('pool + unlocked + sheets → selectable', () {
+  group('Multischeda eligibility (unlock + progressive pool)', () {
+    test('pool + unlocked → selectable', () {
       expect(
         isLessonEligibleForMultiTopic(
           categoryId: LicenseCategoryId.d1,
@@ -1180,7 +1180,7 @@ void main() {
       );
     });
 
-    test('pool + unlocked + 0 actionable sheets → not selectable', () {
+    test('pool + unlocked + 0 residue progressive → ancora selezionabile', () {
       expect(
         isLessonEligibleForMultiTopic(
           categoryId: LicenseCategoryId.d1,
@@ -1188,12 +1188,12 @@ void main() {
           isUnlocked: true,
           availableSheetCount: 0,
         ),
-        isFalse,
+        isTrue,
       );
     });
 
     test(
-      'Schede filter uses quiz_sets; Multischeda also needs sheet count',
+      'Schede filter uses quiz_sets; Multischeda gate is unlock+pool',
       () {
         final schedeFiltered = filterLessonsWithRealSheets(
           catalogLessons: LicenseCatalog.patenteD1.lessons,

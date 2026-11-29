@@ -15,7 +15,7 @@ extension on DashboardCardBadge {
       case DashboardCardBadge.nuovo:
         return 'Nuovo';
       case DashboardCardBadge.prossimamente:
-        return 'Prossimamente';
+        return 'PROSSIMAMENTE';
     }
   }
 
@@ -63,7 +63,7 @@ class DashboardActionCard extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.onTap,
+    this.onTap,
     this.badge = DashboardCardBadge.none,
     this.unreadCount,
     this.dense = false,
@@ -77,7 +77,9 @@ class DashboardActionCard extends StatefulWidget {
   final String title;
   final String subtitle;
   final IconData icon;
-  final VoidCallback onTap;
+
+  /// Se null, la card non è cliccabile (es. Extra «PROSSIMAMENTE»).
+  final VoidCallback? onTap;
   final DashboardCardBadge badge;
 
   /// Badge numerico (es. Guida non letti). Se > 0 sostituisce il pill [badge] in alto a destra.
@@ -241,7 +243,9 @@ class _DashboardActionCardState extends State<DashboardActionCard> {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                InkWell(
+                Opacity(
+                  opacity: widget.onTap == null ? 0.78 : 1,
+                  child: InkWell(
                   splashColor: AppVisual.logoBlue.withValues(
                     alpha: isBrand ? 0.12 : 0.08,
                   ),
@@ -249,9 +253,12 @@ class _DashboardActionCardState extends State<DashboardActionCard> {
                     alpha: isBrand ? 0.06 : 0.04,
                   ),
                   borderRadius: BorderRadius.circular(16),
-                  onTapDown: (_) => _setPressed(true),
-                  onTapCancel: () => _setPressed(false),
-                  onTapUp: (_) => _setPressed(false),
+                  onTapDown:
+                      widget.onTap == null ? null : (_) => _setPressed(true),
+                  onTapCancel:
+                      widget.onTap == null ? null : () => _setPressed(false),
+                  onTapUp:
+                      widget.onTap == null ? null : (_) => _setPressed(false),
                   onTap: widget.onTap,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
@@ -317,6 +324,7 @@ class _DashboardActionCardState extends State<DashboardActionCard> {
                       return SizedBox(width: double.infinity, child: body);
                     },
                   ),
+                ),
                 ),
                 if (showMarketingBadge)
                   Positioned(

@@ -22,11 +22,78 @@ class BackofficeRepositoryMock implements BackofficeRepository {
   Future<PracticeRegistryAssignment> assignPracticeRegistryNumber({
     required PracticeDossierId practiceDossierId,
     required DateTime registrationDate,
+    int? registryYear,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 40));
     return _store.assignPracticeRegistryNumber(
       practiceDossierId: practiceDossierId,
       registrationDate: registrationDate,
+      registryYear: registryYear,
+    );
+  }
+
+  @override
+  Future<PracticeRegistryAssignment> assignPracticeRegistryNumberManual({
+    required PracticeDossierId practiceDossierId,
+    required int registryYear,
+    required int registryNumber,
+    required String reason,
+    DateTime? registrationDate,
+    String source = 'manual',
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    return _store.assignPracticeRegistryNumberManual(
+      practiceDossierId: practiceDossierId,
+      registryYear: registryYear,
+      registryNumber: registryNumber,
+      reason: reason,
+      registrationDate: registrationDate,
+      source: source,
+    );
+  }
+
+  @override
+  Future<PracticeRegistryRectification> rectifyPracticeRegistryNumber({
+    required PracticeDossierId practiceDossierId,
+    required int newRegistryNumber,
+    required String reason,
+    int? registryYear,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    return _store.rectifyPracticeRegistryNumber(
+      practiceDossierId: practiceDossierId,
+      newRegistryNumber: newRegistryNumber,
+      reason: reason,
+      registryYear: registryYear,
+    );
+  }
+
+  @override
+  Future<PracticeRegistryConfirmationStatus>
+      setPracticeRegistryConfirmationStatus({
+    required PracticeDossierId practiceDossierId,
+    required PracticeRegistryConfirmationStatus status,
+    String? reason,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    return _store.setPracticeRegistryConfirmationStatus(
+      practiceDossierId: practiceDossierId,
+      status: status,
+      reason: reason,
+    );
+  }
+
+  @override
+  Future<bool> setStudentTestAccountFlag({
+    required StudentId studentId,
+    required bool isTestAccount,
+    String? reason,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    return _store.setStudentTestAccountFlag(
+      studentId: studentId,
+      isTestAccount: isTestAccount,
+      reason: reason,
     );
   }
 
@@ -52,6 +119,12 @@ class BackofficeRepositoryMock implements BackofficeRepository {
     String? practiceType,
     DateTime? registrationDate,
     bool assignRegistryNumber = true,
+    PracticeRegistryAssignMode? registryAssignMode,
+    int? registryYear,
+    int? manualRegistryNumber,
+    String? registryAssignReason,
+    PracticeRegistryConfirmationStatus? registryConfirmationStatus,
+    bool isHistoricalImport = false,
   }) async {
     try {
       return _store.createBackofficeStudent(
@@ -75,6 +148,12 @@ class BackofficeRepositoryMock implements BackofficeRepository {
         practiceType: practiceType,
         registrationDate: registrationDate,
         assignRegistryNumber: assignRegistryNumber,
+        registryAssignMode: registryAssignMode,
+        registryYear: registryYear,
+        manualRegistryNumber: manualRegistryNumber,
+        registryAssignReason: registryAssignReason,
+        registryConfirmationStatus: registryConfirmationStatus,
+        isHistoricalImport: isHistoricalImport,
       );
     } on DuplicateStudentEmailException {
       throw StateError('Esiste già un allievo con questa email.');

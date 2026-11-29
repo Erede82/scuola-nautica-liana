@@ -9,34 +9,6 @@ class OnlinePaymentsAdminPage extends StatelessWidget {
 
   final bool embedded;
 
-  static const List<_SummaryMetric> _summaryMetrics = [
-    _SummaryMetric(
-      title: 'Ordini in attesa',
-      value: '3',
-      subtitle: 'Placeholder',
-      icon: Icons.hourglass_top_rounded,
-    ),
-    _SummaryMetric(
-      title: 'Pagamenti riusciti',
-      value: '12',
-      subtitle: 'Placeholder',
-      icon: Icons.check_circle_outline_rounded,
-      valueColor: BackofficeUiTokens.success,
-    ),
-    _SummaryMetric(
-      title: 'Privatisti',
-      value: '2',
-      subtitle: 'Placeholder',
-      icon: Icons.person_outline_rounded,
-    ),
-    _SummaryMetric(
-      title: 'Regali / omaggi',
-      value: '1',
-      subtitle: 'Placeholder',
-      icon: Icons.card_giftcard_outlined,
-    ),
-  ];
-
   static const List<_FutureSection> _futureSections = [
     _FutureSection(
       title: 'Ordini online',
@@ -77,7 +49,6 @@ class OnlinePaymentsAdminPage extends StatelessWidget {
       color: AppVisual.canvas,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 720;
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             child: Column(
@@ -95,14 +66,6 @@ class OnlinePaymentsAdminPage extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  'Pagamenti online',
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: BackofficeUiTokens.text,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
                   'Riepilogo',
                   style: textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -111,7 +74,7 @@ class OnlinePaymentsAdminPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                _SummaryGrid(metrics: _summaryMetrics, wide: wide),
+                const _NoLiveDataBanner(),
                 const SizedBox(height: 24),
                 Text(
                   'Sezioni future',
@@ -137,61 +100,8 @@ class OnlinePaymentsAdminPage extends StatelessWidget {
   }
 }
 
-class _SummaryMetric {
-  const _SummaryMetric({
-    required this.title,
-    required this.value,
-    required this.icon,
-    this.subtitle,
-    this.valueColor,
-  });
-
-  final String title;
-  final String value;
-  final IconData icon;
-  final String? subtitle;
-  final Color? valueColor;
-}
-
-class _SummaryGrid extends StatelessWidget {
-  const _SummaryGrid({required this.metrics, required this.wide});
-
-  final List<_SummaryMetric> metrics;
-  final bool wide;
-
-  @override
-  Widget build(BuildContext context) {
-    if (wide) {
-      return GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 2.8,
-        children: metrics
-            .map((m) => _SummaryMetricTile(metric: m))
-            .toList(growable: false),
-      );
-    }
-
-    return Column(
-      children: metrics
-          .map(
-            (m) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _SummaryMetricTile(metric: m),
-            ),
-          )
-          .toList(growable: false),
-    );
-  }
-}
-
-class _SummaryMetricTile extends StatelessWidget {
-  const _SummaryMetricTile({required this.metric});
-
-  final _SummaryMetric metric;
+class _NoLiveDataBanner extends StatelessWidget {
+  const _NoLiveDataBanner();
 
   @override
   Widget build(BuildContext context) {
@@ -204,48 +114,25 @@ class _SummaryMetricTile extends StatelessWidget {
         side: const BorderSide(color: AppVisual.border),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              metric.icon,
+              Icons.info_outline_rounded,
               size: 22,
               color: AppVisual.logoBlue.withValues(alpha: 0.85),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    metric.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: AppVisual.inkMuted,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    metric.value,
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: metric.valueColor ?? BackofficeUiTokens.text,
-                    ),
-                  ),
-                  if (metric.subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      metric.subtitle!,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: AppVisual.inkMuted,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
+              child: Text(
+                'Nessun dato disponibile. I contatori di riepilogo saranno '
+                'attivi quando la lettura ordini dal database sarà collegata.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: BackofficeUiTokens.textMuted,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

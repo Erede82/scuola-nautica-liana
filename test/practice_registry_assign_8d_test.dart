@@ -53,6 +53,7 @@ class _SpyAssignRepo extends BackofficeRepositoryMock {
   Future<PracticeRegistryAssignment> assignPracticeRegistryNumber({
     required PracticeDossierId practiceDossierId,
     required DateTime registrationDate,
+    int? registryYear,
   }) async {
     assignCalls++;
     lastDossierId = practiceDossierId;
@@ -63,6 +64,7 @@ class _SpyAssignRepo extends BackofficeRepositoryMock {
     return super.assignPracticeRegistryNumber(
       practiceDossierId: practiceDossierId,
       registrationDate: registrationDate,
+      registryYear: registryYear,
     );
   }
 }

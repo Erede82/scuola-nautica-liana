@@ -40,6 +40,12 @@ class _DuplicateCfCreateRepo extends BackofficeRepositoryMock {
     String? practiceType,
     DateTime? registrationDate,
     bool assignRegistryNumber = true,
+    PracticeRegistryAssignMode? registryAssignMode,
+    int? registryYear,
+    int? manualRegistryNumber,
+    String? registryAssignReason,
+    PracticeRegistryConfirmationStatus? registryConfirmationStatus,
+    bool isHistoricalImport = false,
   }) async {
     createCalls++;
     lastFiscalCode = fiscalCode;

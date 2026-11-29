@@ -66,9 +66,11 @@ StudentProfile mapStudentRowToProfile(StudentRow r) {
     onboardingNotes: r.onboardingNotes,
     linkedAuthUserId: r.userId,
     internalNotes: r.notes,
+    enrollmentDate: r.enrollmentDate,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     practiceDossierType: r.practiceDossierType,
+    isTestAccount: r.isTestAccount,
   );
 }
 
@@ -314,6 +316,10 @@ PracticeLicenseDossier mapPracticeRowToDomain(PracticeDossierRow r) {
     authorityNotes: r.authorityNotes,
     lastCheckedAt: r.lastCheckedAt,
     updatedByStaffId: r.updatedByStaffId,
+    registryConfirmationStatus:
+        PracticeRegistryConfirmationStatusCodec.fromDb(
+      r.registryConfirmationStatus,
+    ),
   );
 }
 

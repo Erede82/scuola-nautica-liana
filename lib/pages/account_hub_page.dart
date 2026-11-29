@@ -12,6 +12,8 @@ import '../widgets/dev_backend_env_badge.dart';
 import 'account_change_password_page.dart';
 import 'account_contacts_page.dart';
 import 'account_profile_page.dart';
+import '../services/device_login_student_access.dart';
+import 'collega_computer_page.dart';
 import 'extra_my_purchases_page.dart';
 import 'login_page.dart';
 import 'student_registration_page.dart';
@@ -136,6 +138,21 @@ class AccountHubPage extends StatelessWidget {
                     ),
                     if (!isGuest &&
                         studentSession.value?.studentId != null) ...[
+                      if (canUseStudentDeviceLoginFromSummary(summary)) ...[
+                        const _TileDivider(),
+                        AccountOptionTile(
+                          key: const Key('account_collega_computer_tile'),
+                          icon: Icons.desktop_windows_outlined,
+                          title: 'Collega un computer',
+                          subtitle: 'Scansiona il QR mostrato sul PC',
+                          onTap: () => Navigator.push<void>(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const CollegaComputerPage(),
+                            ),
+                          ),
+                        ),
+                      ],
                       const _TileDivider(),
                       AccountOptionTile(
                         icon: Icons.receipt_long_outlined,

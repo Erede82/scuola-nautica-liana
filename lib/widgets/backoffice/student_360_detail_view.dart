@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../data/backoffice_mock/school_backoffice_demo_data.dart';
+import '../../data/license_catalog.dart';
 import '../../domain/backoffice/backoffice.dart';
 import '../../repositories/assigned_quiz_repository.dart';
 import '../../repositories/backoffice/backoffice_repository.dart';
+import '../../services/app_update/update_protected_mutation.dart';
 import 'assigned_quiz_staff_section.dart';
 import 'lesson_study_access_ui.dart';
 import 'backoffice_formatters.dart';
@@ -699,7 +701,7 @@ Widget _kvRow(String k, String v, TextTheme textTheme) {
   );
 }
 
-class _SectionStudio extends StatelessWidget {
+class _SectionStudio extends StatefulWidget {
   const _SectionStudio({
     required this.view,
     required this.repository,
@@ -708,8 +710,6 @@ class _SectionStudio extends StatelessWidget {
     this.assignedQuizzes,
   });
 
-  static const Color _muted = AppVisual.ink;
-
   final StudentAdmin360View view;
   final BackofficeRepository repository;
   final BackofficeDetailRefresh onRefreshDetail;
@@ -717,9 +717,83 @@ class _SectionStudio extends StatelessWidget {
   final AssignedQuizRepository? assignedQuizzes;
 
   @override
+  State<_SectionStudio> createState() => _SectionStudioState();
+}
+
+class _SectionStudioState extends State<_SectionStudio> {
+  static const Color _muted = AppVisual.ink;
+
+  final Set<int> _busyLessonNumbers = {};
+  final Map<int, bool> _optimisticLessonUnlock = {};
+
+  Future<void> _applyWholeLesson({
+    required int lessonNumber,
+    required int quizSheets,
+    required bool unlocked,
+  }) async {
+    if (_busyLessonNumbers.contains(lessonNumber)) return;
+    setState(() {
+      _busyLessonNumbers.add(lessonNumber);
+      _optimisticLessonUnlock[lessonNumber] = unlocked;
+    });
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          unlocked ? 'Sblocco lezione in corso…' : 'Blocco lezione in corso…',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    try {
+      await runUpdateProtectedMutation(
+        () => widget.repository.setLessonSheetsUnlockedForLesson(
+          studentId: widget.view.profile.id,
+          categoryId: widget.view.profile.enrolledLicenseCategory,
+          lessonNumber: lessonNumber,
+          sheetCount: quizSheets,
+          unlocked: unlocked,
+        ),
+      );
+      await widget.onRefreshDetail();
+      if (!mounted) return;
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(unlocked ? 'Lezione sbloccata.' : 'Lezione bloccata.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('Student360 Studio lesson write: $e\n$st');
+      if (!mounted) return;
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text('Errore: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyLessonNumbers.remove(lessonNumber);
+          _optimisticLessonUnlock.remove(lessonNumber);
+        });
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final view = widget.view;
+    final repository = widget.repository;
+    final onRefreshDetail = widget.onRefreshDetail;
     final sp = view.studyProgress;
     final textTheme = Theme.of(context).textTheme;
+    final categoryId = view.profile.enrolledLicenseCategory;
+    final category = LicenseCatalog.byId(categoryId);
+    final lessons = category.lessons
+        .where((l) => l.quizSheets > 0)
+        .toList(growable: false);
 
     return _SectionScroll(
       child: _SectionContent(
@@ -782,7 +856,7 @@ class _SectionStudio extends StatelessWidget {
                   'Allineamento app: per questa scheda demo, le modifiche a schede / esame / ripasso '
                   'aggiornano anche il repository accessi studio condiviso con l’app allievo.',
                   style: textTheme.bodySmall?.copyWith(
-                    color: _SectionStudio._muted.withValues(alpha: 0.68),
+                    color: _muted.withValues(alpha: 0.68),
                     height: 1.35,
                   ),
                 ),
@@ -801,40 +875,69 @@ class _SectionStudio extends StatelessWidget {
                 ),
               ),
             _InfoCard(
-              title: 'Lezioni assegnate',
-              child: sp.assignedLessons.isEmpty
+              title: 'Lezioni quiz',
+              child: (!category.isAvailable || lessons.isEmpty)
                   ? Text(
-                      'Nessuna lezione assegnata',
+                      'Nessuna lezione nel catalogo per questa categoria.',
                       style: textTheme.bodySmall,
                     )
                   : Column(
-                      children: sp.assignedLessons.map((l) {
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(
-                            'Lezione ${l.lessonNumber} · '
-                            '${BackofficeFormatters.categoryName(l.categoryId)}',
-                            style: textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LessonStudyAccessSummaryPills(
+                          sheetUnlocks: sp.sheetUnlocks,
+                          categoryId: categoryId,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Verde = sbloccata · Rosso = bloccata. '
+                          'Sblocca aggiorna tutte le schede della lezione.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: _muted.withValues(alpha: 0.72),
+                            height: 1.35,
                           ),
-                          subtitle: Text(
-                            BackofficeFormatters.lessonAssignmentStatus(
-                              l.status,
-                            ),
-                          ),
-                        );
-                      }).toList(),
+                        ),
+                        const SizedBox(height: 12),
+                        LessonStudyAccessLessonGrid(
+                          children: [
+                            for (final lesson in lessons)
+                              Builder(
+                                builder: (context) {
+                                  final saving = _busyLessonNumbers.contains(
+                                    lesson.number,
+                                  );
+                                  final optimistic =
+                                      _optimisticLessonUnlock[lesson.number];
+                                  final status =
+                                      resolveLessonSheetAccessStatus(
+                                        sheetUnlocks: sp.sheetUnlocks,
+                                        categoryId: categoryId,
+                                        lessonNumber: lesson.number,
+                                        quizSheets: lesson.quizSheets,
+                                        optimisticUnlocked: saving
+                                            ? optimistic
+                                            : null,
+                                      );
+                                  final targetUnlock =
+                                      !status.isUnlockedForAction;
+                                  return LessonStudyAccessLessonCard(
+                                    lessonTitle: lesson.title,
+                                    status: status,
+                                    saving: saving,
+                                    compactActionLabel: true,
+                                    margin: EdgeInsets.zero,
+                                    onPrimaryAction: () => _applyWholeLesson(
+                                      lessonNumber: lesson.number,
+                                      quizSheets: lesson.quizSheets,
+                                      unlocked: targetUnlock,
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-            ),
-            const SizedBox(height: 16),
-            _InfoCard(
-              title: 'Accesso lezioni quiz',
-              child: LessonStudyAccessSummaryList(
-                sheetUnlocks: sp.sheetUnlocks,
-                categoryId: view.profile.enrolledLicenseCategory,
-              ),
             ),
             const SizedBox(height: 16),
             _InfoCard(
@@ -887,10 +990,11 @@ class _SectionStudio extends StatelessWidget {
               studentId: view.profile.id,
               studentDisplayName: view.profile.displayName,
               licenseCategoryId: view.profile.enrolledLicenseCategory,
-              isStaffPreview: isStaffPreview,
-              repository: isStaffPreview
-                  ? (assignedQuizzes ?? const AssignedQuizRepositoryEmpty())
-                  : (assignedQuizzes ?? assignedQuizRepository),
+              isStaffPreview: widget.isStaffPreview,
+              repository: widget.isStaffPreview
+                  ? (widget.assignedQuizzes ??
+                        const AssignedQuizRepositoryEmpty())
+                  : (widget.assignedQuizzes ?? assignedQuizRepository),
             ),
           ],
         ),

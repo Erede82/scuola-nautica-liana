@@ -29,4 +29,25 @@ bool isDuplicateStudentFiscalCodeError(Object error) {
 String? friendlyStudentWriteError(Object error) =>
     isDuplicateStudentFiscalCodeError(error)
         ? StudentFiscalCodeWriteError.userMessage
-        : null;
+        : friendlyStudentsSchemaMismatchError(error);
+
+/// Schema students non allineato (es. staging senza colonne anagrafiche di produzione).
+String? friendlyStudentsSchemaMismatchError(Object error) {
+  final blob = error.toString().toLowerCase();
+  final looksLikeMissingColumn = blob.contains('schema cache') ||
+      (blob.contains('could not find the') && blob.contains('column'));
+  if (!looksLikeMissingColumn) return null;
+  if (!(blob.contains('students') ||
+      blob.contains('birth_place') ||
+      blob.contains('gender') ||
+      blob.contains("'city'") ||
+      blob.contains('province') ||
+      blob.contains("'cap'") ||
+      blob.contains("'notes'"))) {
+    return null;
+  }
+  return 'Impossibile salvare l’anagrafica: il database di collaudo non ha ancora '
+      'tutte le colonne previste (es. luogo di nascita). '
+      'I dati digitati sono conservati: riprova dopo l’allineamento schema oppure '
+      'contatta il supporto tecnico.';
+}

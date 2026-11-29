@@ -168,6 +168,27 @@ PracticeCycleUpdate recordPracticeSheet({
         (item) => item.questionId == id && item.cycleId == snapshot.cycleId,
       );
       reviews.add(next);
+    } else {
+      // Scenario D: risposta corretta in scheda recupera errori attivi.
+      for (var i = 0; i < reviews.length; i++) {
+        final item = reviews[i];
+        if (item.questionId != id ||
+            item.cycleId != snapshot.cycleId ||
+            !item.isActive) {
+          continue;
+        }
+        reviews[i] = PracticeReviewItem(
+          studentId: item.studentId,
+          questionId: item.questionId,
+          topic: item.topic,
+          cycleId: item.cycleId,
+          wrongCount: item.wrongCount,
+          lastWrongAt: item.lastWrongAt,
+          status: PracticeReviewStatus.recovered,
+          recoveredAt: at,
+          source: item.source,
+        );
+      }
     }
   }
   return PracticeCycleUpdate(
@@ -400,10 +421,14 @@ class PracticeReviewMerge {
   const PracticeReviewMerge({
     required this.items,
     required this.importedEventIds,
+    this.completedQuestionIds = const {},
   });
 
   final List<PracticeReviewItem> items;
   final Set<String> importedEventIds;
+
+  /// Domande con risposta registrata importate in questo merge (ciclo corrente).
+  final Set<String> completedQuestionIds;
 }
 
 String _eventIdentity(VerifiablePracticeAnswer answer) {
@@ -436,12 +461,14 @@ PracticeReviewMerge mergeVerifiableReviewAnswers({
 }) {
   final seen = {...importedEventIds};
   final fresh = <String, List<VerifiablePracticeAnswer>>{};
+  final completed = <String>{};
   for (final answer in answers) {
     final id = answer.questionId.trim();
     if (id.isEmpty) continue;
     final eventId = _eventIdentity(answer);
     if (!seen.add(eventId)) continue;
     fresh.putIfAbsent(id, () => []).add(answer);
+    completed.add(id);
   }
   final byId = <String, PracticeReviewItem>{
     for (final item in existing)
@@ -475,18 +502,32 @@ PracticeReviewMerge mergeVerifiableReviewAnswers({
       );
       continue;
     }
-    if (wrongs.isEmpty) continue;
+    if (wrongs.isEmpty) {
+      // Solo corrette: recuperano un eventuale item attivo già presente.
+      if (previous.isActive && latest.correct) {
+        byId[entry.key] = PracticeReviewItem(
+          studentId: previous.studentId,
+          questionId: previous.questionId,
+          topic: previous.topic,
+          cycleId: previous.cycleId,
+          wrongCount: previous.wrongCount,
+          lastWrongAt: previous.lastWrongAt,
+          status: PracticeReviewStatus.recovered,
+          recoveredAt: latest.at,
+          source: _combineSource(previous.source, origins),
+        );
+      }
+      continue;
+    }
     byId[entry.key] = PracticeReviewItem(
       studentId: previous.studentId,
       questionId: previous.questionId,
-      topic: wrongs.isEmpty ? previous.topic : wrongs.last.topic,
+      topic: wrongs.last.topic,
       cycleId: previous.cycleId,
       wrongCount: previous.wrongCount + wrongs.length,
-      lastWrongAt: wrongs.isEmpty
-          ? previous.lastWrongAt
-          : (wrongs.last.at.isAfter(previous.lastWrongAt)
-                ? wrongs.last.at
-                : previous.lastWrongAt),
+      lastWrongAt: wrongs.last.at.isAfter(previous.lastWrongAt)
+          ? wrongs.last.at
+          : previous.lastWrongAt,
       status: latest.correct
           ? PracticeReviewStatus.recovered
           : PracticeReviewStatus.active,
@@ -497,5 +538,29 @@ PracticeReviewMerge mergeVerifiableReviewAnswers({
   return PracticeReviewMerge(
     items: byId.values.toList(),
     importedEventIds: seen,
+    completedQuestionIds: completed,
+  );
+}
+
+/// Nuovo inizio staff: ciclo vuoto, storico precedente intatto fuori da questo snapshot.
+PracticeCycleSnapshot openFreshPracticeCycleSnapshot({
+  required PracticeCycleSnapshot current,
+  required String newCycleId,
+  required bool callerIsStaff,
+}) {
+  if (!callerIsStaff || newCycleId.trim().isEmpty) {
+    throw ArgumentError('Solo lo staff può aprire un ciclo pulito.');
+  }
+  if (newCycleId.trim() == current.cycleId) {
+    throw ArgumentError('Il nuovo ciclo deve avere un id diverso.');
+  }
+  return PracticeCycleSnapshot(
+    cycleId: newCycleId.trim(),
+    studentId: current.studentId,
+    licenseCategory: current.licenseCategory,
+    completedQuestionIds: const {},
+    reviewItems: const [],
+    submissionIds: const {},
+    newCycleRequested: false,
   );
 }

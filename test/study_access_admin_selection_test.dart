@@ -168,15 +168,36 @@ void main() {
         ),
         findsNWidgets(2),
       );
+      // Filtro corso a sinistra (non badge sulle card allievo).
+      expect(
+        find.byKey(const Key('study_access_course_filter_entro12')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('study_access_course_filter_d1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('study_access_course_filter_entro12Vela')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: list, matching: find.text('Entro le 12')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: list, matching: find.text('Entro 12 + Vela')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: list, matching: find.text('Oltre le 12')),
+        findsNothing,
+      );
       expect(
         find.descendant(
           of: list,
           matching: find.text('Oltre 12 miglia vela e motore'),
         ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: list, matching: find.text('D1')),
         findsNothing,
       );
       expect(
@@ -233,7 +254,7 @@ void main() {
       final shape = selectedCard.shape! as RoundedRectangleBorder;
       expect(shape.side.width, 1.5);
 
-      expect(find.byType(DropdownButton<LicenseCategoryId>), findsOneWidget);
+      expect(find.byType(DropdownButton<LicenseCategoryId>), findsNothing);
       expect(find.text('Statistiche'), findsOneWidget);
       expect(find.text('Schede'), findsOneWidget);
       expect(find.text('Esame'), findsOneWidget);
@@ -569,9 +590,10 @@ void main() {
         ),
         findsOneWidget,
       );
+      // Su narrow, con allievo aperto il picker (filtro corso) è nascosto.
       expect(
-        tester.getTopLeft(find.byType(DropdownButton<LicenseCategoryId>)).dy,
-        lessThan(tester.getTopLeft(marcoCard).dy),
+        find.byKey(const Key('study_access_course_filter_entro12')),
+        findsNothing,
       );
       expect(
         find.descendant(of: marcoCard, matching: find.text('D1')),
@@ -620,8 +642,9 @@ void main() {
         find.byKey(const Key('practice_cycle_requests_open')),
         findsOneWidget,
       );
-      // Marco è D1: il cambio allievo non riporta il percorso a quello di Lucia.
-      expect(find.text('Patente D1'), findsOneWidget);
+      // Dropdown percorso rimosso: il filtro corso resta in lista sinistra.
+      expect(find.byType(DropdownButton<LicenseCategoryId>), findsNothing);
+      expect(find.text('Schede'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -653,8 +676,8 @@ void main() {
         expect(find.text('Ripasso'), findsOneWidget, reason: '$size');
         expect(find.text('Statistiche'), findsOneWidget, reason: '$size');
         expect(
-          tester.getTopLeft(find.byType(DropdownButton<LicenseCategoryId>)).dy,
-          lessThan(tester.getTopLeft(find.text('Cambia allievo')).dy),
+          find.byType(DropdownButton<LicenseCategoryId>),
+          findsNothing,
           reason: '$size',
         );
         expect(tester.takeException(), isNull, reason: '$size');

@@ -278,7 +278,9 @@ void main() {
       final second = await ada.load(category: LicenseCategoryId.motore);
       expect(first.reviewItems.single.source, 'lesson');
       expect(second.reviewItems.single.wrongCount, 1);
-      expect(first.completedQuestionIds, isEmpty);
+      // Completamento lezione → practice_question_progress (P0).
+      expect(first.completedQuestionIds, {'q1'});
+      expect(second.completedQuestionIds, {'q1'});
     },
   );
 
@@ -370,6 +372,117 @@ void main() {
     expect(sql, isNot(contains('DELETE FROM public.quiz_results')));
     expect(sql, isNot(contains('DELETE FROM public.exam_quiz_attempts')));
     expect(sql, isNot(contains('INSERT INTO public.questions')));
+  });
+
+  test('la migrazione P0 aggiorna progress lezione e fresh start senza DELETE', () {
+    final sql = File(
+      'supabase/migrations/20261109153000_practice_cycle_lesson_progress_and_fresh_start.sql',
+    ).readAsStringSync();
+    expect(sql, contains('practice_question_progress'));
+    expect(sql, contains('staff_open_fresh_practice_cycle'));
+    expect(sql, contains('lesson_review_synced_at'));
+    expect(sql, contains('reconciled_at'));
+    expect(sql, contains('progressed AS'));
+    expect(sql, contains("status = 'recovered'"));
+    expect(sql, isNot(contains('DELETE FROM public.quiz_results')));
+    expect(sql, isNot(contains('DELETE FROM public.practice_question_progress')));
+    expect(sql, isNot(contains('DELETE FROM public.exam_quiz_attempts')));
+  });
+
+  test('il banco del nuovo ciclo esclude domande senza lesson_number', () {
+    final sql = File(
+      'supabase/migrations/20261109160000_practice_cycle_bank_classificato_e_catalogo_note.sql',
+    ).readAsStringSync();
+    expect(sql, contains('request_new_practice_cycle'));
+    expect(sql, contains('lesson_number IS NOT NULL'));
+    expect(sql, contains('lesson_number > 0'));
+    expect(sql, contains('d967948c-ea06-49a8-8d2b-ca37446e6c2a'));
+    expect(sql, isNot(contains('DELETE FROM public.questions')));
+    // Assegnazione Grab Bag solo come commento opzionale, non eseguita.
+    expect(sql, contains('-- SET lesson_number = 3'));
+    expect(
+      sql.split('\n').where((l) => l.trim().startsWith('SET lesson_number')),
+      isEmpty,
+    );
+  });
+
+  test('Scenario A/B: lezioni e multischede condividono i completamenti', () async {
+    final store = PracticeCycleMemoryStore();
+    final ada = _student(store, bank: const {'q1', 'q2', 'q3'});
+    await ada.recordSheet(
+      category: LicenseCategoryId.motore,
+      submissionId: 'lesson-sheet',
+      answers: [_answer('q1', 'A'), _answer('q2', 'A')],
+    );
+    final afterLesson = await ada.load(category: LicenseCategoryId.motore);
+    expect(afterLesson.completedQuestionIds, {'q1', 'q2'});
+
+    await ada.recordSheet(
+      category: LicenseCategoryId.motore,
+      submissionId: 'multi-sheet',
+      answers: [_answer('q3', 'A')],
+    );
+    final afterMulti = await ada.load(category: LicenseCategoryId.motore);
+    expect(afterMulti.completedQuestionIds, {'q1', 'q2', 'q3'});
+  });
+
+  test('Scenario C: risposta assente non completa la domanda', () async {
+    final store = PracticeCycleMemoryStore();
+    final ada = _student(store, bank: const {'q1'});
+    final state = await ada.recordSheet(
+      category: LicenseCategoryId.motore,
+      submissionId: 'view-only',
+      answers: [_answer('q1', null)],
+    );
+    expect(state.completedQuestionIds, isEmpty);
+    expect(state.activeReviewCount, 0);
+  });
+
+  test('Scenario D: errore → ripasso → recupero → nuovo errore', () async {
+    final store = PracticeCycleMemoryStore();
+    final ada = _student(store, bank: const {'q1'});
+    final wrong = await ada.recordSheet(
+      category: LicenseCategoryId.motore,
+      submissionId: 'wrong-1',
+      answers: [_answer('q1', 'B')],
+    );
+    expect(wrong.activeReviewCount, 1);
+
+    final recovered = await ada.recordReview(
+      category: LicenseCategoryId.motore,
+      submissionId: 'review-ok',
+      answers: [_answer('q1', 'A')],
+    );
+    expect(recovered.activeReviewCount, 0);
+
+    final again = await ada.recordSheet(
+      category: LicenseCategoryId.motore,
+      submissionId: 'wrong-2',
+      answers: [_answer('q1', 'C')],
+    );
+    expect(again.activeReviewCount, 1);
+    expect(again.reviewItems.single.wrongCount, 2);
+  });
+
+  test('staff openFresh: ciclo vuoto, storico chiuso, un solo ciclo aperto', () async {
+    final store = PracticeCycleMemoryStore();
+    final ada = _student(store, bank: const {'q1', 'q2'});
+    await ada.recordSheet(
+      category: LicenseCategoryId.motore,
+      submissionId: 'old-progress',
+      answers: [_answer('q1', 'B')],
+    );
+    final staff = _student(store, studentId: 'segreteria', staff: true);
+    final nextId = await staff.openFresh(
+      studentId: 'ada',
+      licenseCategory: 'A12',
+    );
+    final fresh = await ada.load(category: LicenseCategoryId.motore);
+    expect(fresh.cycleId, nextId);
+    expect(fresh.completedQuestionIds, isEmpty);
+    expect(fresh.activeReviewCount, 0);
+    expect(store.open.length, 1);
+    expect(store.closed.values.where((c) => c.studentId == 'ada'), isNotEmpty);
   });
 
   testWidgets('lo staff vede e approva la richiesta dal pannello', (

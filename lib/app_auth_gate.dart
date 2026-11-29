@@ -45,6 +45,7 @@ class _AppAuthGateState extends State<AppAuthGate> {
   VoidCallback? _studentListener;
   VoidCallback? _staffListener;
   VoidCallback? _registrationListener;
+  VoidCallback? _deviceLoginListener;
 
   @override
   void initState() {
@@ -58,9 +59,13 @@ class _AppAuthGateState extends State<AppAuthGate> {
     _registrationListener = () {
       if (mounted) setState(() {});
     };
+    _deviceLoginListener = () {
+      if (mounted) setState(() {});
+    };
     studentSession.addListener(_studentListener!);
     staffAccessNotifier.addListener(_staffListener!);
     registrationInProgress.addListener(_registrationListener!);
+    deviceLoginInProgress.addListener(_deviceLoginListener!);
 
     if (SupabaseConfig.isConfigured) {
       _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
@@ -153,9 +158,9 @@ class _AppAuthGateState extends State<AppAuthGate> {
       final hasStaff = snap.staffRole != null;
       final privileged = AdminAccessUtils.isPrivilegedEmail(email);
       if (!hasStudent && !hasStaff && !privileged) {
-        if (registrationInProgress.value) {
+        if (registrationInProgress.value || deviceLoginInProgress.value) {
           debugPrint(
-            '[AUTH gate] bootstrap: registrazione in corso, nessun logout forzato',
+            '[AUTH gate] bootstrap: login/registrazione in corso, nessun logout forzato',
           );
         } else {
           debugPrint(
@@ -178,6 +183,9 @@ class _AppAuthGateState extends State<AppAuthGate> {
     }
     if (_registrationListener != null) {
       registrationInProgress.removeListener(_registrationListener!);
+    }
+    if (_deviceLoginListener != null) {
+      deviceLoginInProgress.removeListener(_deviceLoginListener!);
     }
     super.dispose();
   }
@@ -215,9 +223,35 @@ class _AppAuthGateState extends State<AppAuthGate> {
       return admin ? const AdminHomePage() : const HomePage();
     }
 
-    // Nessun profilo studente: attendi risoluzione staff o fine registrazione.
-    if (snap.isLoading || registrationInProgress.value) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    // Nessun profilo studente: attendi staff, registrazione o QR Login PC.
+    if (snap.isLoading ||
+        registrationInProgress.value ||
+        deviceLoginInProgress.value) {
+      _scheduleAppSurfaceReady();
+      return const Scaffold(
+        backgroundColor: Color(0xFFF7F3ED),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text(
+                'Accesso in corso…',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                ),
+              ),
+              SizedBox(height: 6),
+              Text(
+                'Stiamo aprendo il tuo profilo',
+                style: TextStyle(fontSize: 14),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     if (!hasStaff && !privileged) {

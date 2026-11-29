@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import '../repositories/student_auth_registry.dart';
+import 'device_login_auth_error.dart';
+import 'device_login_pc_session_guard.dart';
 import 'staff_access_service.dart';
 import 'startup_diagnostics.dart';
 
@@ -40,5 +42,12 @@ Future<void> refreshSupabaseSessionIfExpired() async {
     await auth.refreshSession();
   } catch (e, st) {
     debugPrint('[AUTH bootstrap] refreshSession: $e\n$st');
+    // PC revocato: Auth Hook può far tornare HTTP 500. Fail-closed → logout.
+    if (DeviceLoginPcSessionGuard.instance.isArmed &&
+        shouldForceLogoutOnAuthError(e)) {
+      await DeviceLoginPcSessionGuard.instance.forceLogout(
+        'Sessione non più valida (refresh negato).',
+      );
+    }
   }
 }

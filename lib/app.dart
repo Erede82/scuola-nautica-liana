@@ -11,7 +11,9 @@ import 'pages/student_registration_page.dart';
 import 'services/startup_diagnostics.dart';
 import 'services/startup_diagnostics_host.dart';
 import 'theme/app_visual_tokens.dart';
+import 'utils/ios_pwa_safe_padding.dart';
 import 'widgets/app_update/app_update_host.dart';
+import 'widgets/device_login/school_pc_session_chrome.dart';
 import 'widgets/international_phone_field.dart';
 
 /// Named routes dell'app. Su web, `/login` usa durata transizione zero
@@ -347,10 +349,20 @@ class ScuolaNauticaLianaApp extends StatelessWidget {
       home: const AppAuthGate(),
       builder: (context, child) {
         var content = child ?? const SizedBox.shrink();
+        // Idle 8/10 + Esci su tutte le route (Home, Quiz, …), non solo Home.
+        content = SchoolPcSessionChrome(child: content);
         if (StartupDiagnostics.enabled) {
           content = StartupDiagnosticsHost(child: content);
         }
-        return AppUpdateHost(child: content);
+        content = AppUpdateHost(child: content);
+        // PWA iOS: inset top se Flutter non riceve safe-area (no viewport-fit).
+        final mq = MediaQuery.of(context);
+        final padded = LianaIosPwaSafePadding.apply(mq);
+        if (padded.padding.top != mq.padding.top ||
+            padded.viewPadding.top != mq.viewPadding.top) {
+          content = MediaQuery(data: padded, child: content);
+        }
+        return content;
       },
     );
   }

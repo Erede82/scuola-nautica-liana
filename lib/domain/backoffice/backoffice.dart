@@ -19,6 +19,7 @@ export 'practice_list_item.dart';
 export 'practice_next_action.dart';
 export 'student_document_types.dart';
 export 'practice_registry.dart';
+export 'practice_registry_admin.dart';
 export 'practice_service_template.dart';
 export 'staff_internal_note.dart';
 export 'student_admin_aggregate.dart';

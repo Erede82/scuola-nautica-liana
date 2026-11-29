@@ -351,9 +351,23 @@ class _BackofficeNewPracticeDialogBodyState
   _RegistryPracticeType _registryPracticeType =
       _RegistryPracticeType.newLicense;
   late DateTime _registrationDate;
+  bool _historicalImport = false;
+  late int _registryYear;
+  PracticeRegistryAssignMode _registryAssignMode =
+      PracticeRegistryAssignMode.automatic;
+  final _manualRegistryNumberCtrl = TextEditingController();
+  PracticeRegistryProgressiveParse _manualRegistryParse =
+      const PracticeRegistryProgressiveParse();
+  /// Coppie anno→progressivi già presenti (soft-check UI; la RPC resta autoritativa).
+  final Set<String> _reservedRegistryKeys = <String>{};
+  bool _reservedRegistryLoading = false;
+  PracticeRegistryConfirmationStatus _registryConfirmationStatus =
+      PracticeRegistryConfirmationStatus.provvisorio;
   bool _createAppAccess = false;
   bool _busy = false;
   bool _obscurePassword = true;
+  /// Errore salvataggio/validazione visibile dentro il dialog (non solo snackbar).
+  String? _formError;
 
   /// Dataset Comuni/Belfiore: caricato in [initState]. Finché non è disponibile
   /// (placeholder vuoto), il calcolo automatico del CF resta disabilitato.
@@ -548,10 +562,17 @@ class _BackofficeNewPracticeDialogBodyState
     return _createDossier;
   }
 
-  /// Solo il conseguimento (entro/oltre 12) genera numero di registro automatico.
-  /// Rinnovo e duplicato creano il fascicolo ma NON consumano un numero di registro.
-  bool get _assignRegistryForSubmit =>
+  /// Solo il conseguimento può ricevere un numero registro (auto/manuale).
+  /// Rinnovo e duplicato creano il fascicolo ma NON consumano un numero.
+  bool get _canAssignRegistryForSubmit =>
       _createPracticeDossierForSubmit && !_isRenewalOrDuplicatePractice;
+
+  PracticeRegistryAssignMode get _effectiveRegistryAssignMode {
+    if (!_canAssignRegistryForSubmit) {
+      return PracticeRegistryAssignMode.none;
+    }
+    return _registryAssignMode;
+  }
 
   void _resolveEnrollmentFromChip(_BackofficePracticeCategory category) {
     final spec = _specFor(category);
@@ -651,6 +672,8 @@ class _BackofficeNewPracticeDialogBodyState
     super.initState();
     final n = DateTime.now();
     _registrationDate = DateTime(n.year, n.month, n.day);
+    _registryYear = n.year < 2025 ? 2025 : n.year;
+    _manualRegistryNumberCtrl.addListener(_onManualRegistryNumberChanged);
     _resolveEnrollmentFromChip(_BackofficePracticeCategory.entro12Motore);
     _loadTemplates();
     _loadComuniDataset();
@@ -678,7 +701,77 @@ class _BackofficeNewPracticeDialogBodyState
     _birthPlaceCtrl.dispose();
     _emailAppCtrl.dispose();
     _passwordTempCtrl.dispose();
+    _manualRegistryNumberCtrl.removeListener(_onManualRegistryNumberChanged);
+    _manualRegistryNumberCtrl.dispose();
     super.dispose();
+  }
+
+  String _registryReserveKey(int year, int number) => '$year/$number';
+
+  bool _isRegistryNumberReserved(int year, int number) =>
+      _reservedRegistryKeys.contains(_registryReserveKey(year, number));
+
+  PracticeRegistryProgressiveParse _parseManualRegistryInput() =>
+      parsePracticeRegistryProgressiveInput(
+        _manualRegistryNumberCtrl.text,
+        selectedYear: _registryYear,
+      );
+
+  String? _manualRegistryInlineError() {
+    final parsed = _manualRegistryParse;
+    if (parsed.errorMessage != null) return parsed.errorMessage;
+    final n = parsed.number;
+    if (n == null) return null;
+    if (_isRegistryNumberReserved(_registryYear, n)) {
+      return 'Il numero ${formatPracticeRegistryCode(year: _registryYear, number: n)} '
+          'risulta già utilizzato o riservato per l’anno $_registryYear.';
+    }
+    return null;
+  }
+
+  void _onManualRegistryNumberChanged() {
+    final parsed = _parseManualRegistryInput();
+    final normalized = parsed.normalizedProgressiveText;
+    if (normalized != null &&
+        normalized != _manualRegistryNumberCtrl.text.trim()) {
+      _manualRegistryNumberCtrl.value = TextEditingValue(
+        text: normalized,
+        selection: TextSelection.collapsed(offset: normalized.length),
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _manualRegistryParse = parsed);
+  }
+
+  void _refreshManualRegistryParse() {
+    setState(() => _manualRegistryParse = _parseManualRegistryInput());
+  }
+
+  Future<void> _ensureReservedRegistryNumbersLoaded() async {
+    if (_reservedRegistryKeys.isNotEmpty || _reservedRegistryLoading) return;
+    _reservedRegistryLoading = true;
+    try {
+      final items = await widget.repository.listPracticeDossiers();
+      if (!mounted) return;
+      final keys = <String>{};
+      for (final item in items) {
+        final y = item.registryYear;
+        final n = item.registryNumber;
+        if (y != null && n != null) {
+          keys.add(_registryReserveKey(y, n));
+        }
+      }
+      setState(() {
+        _reservedRegistryKeys
+          ..clear()
+          ..addAll(keys);
+      });
+    } catch (e, st) {
+      debugPrint('Nuova pratica: soft-check registri non disponibile: $e\n$st');
+    } finally {
+      _reservedRegistryLoading = false;
+    }
   }
 
   Future<void> _pickBirthDate() async {
@@ -709,6 +802,16 @@ class _BackofficeNewPracticeDialogBodyState
     }
   }
 
+  void _setFormError(String message) {
+    if (!mounted) return;
+    setState(() => _formError = message);
+  }
+
+  void _clearFormError() {
+    if (_formError == null) return;
+    setState(() => _formError = null);
+  }
+
   Future<void> _submit() async {
     final err = _validateNewPracticeFields(
       lastName: _lastNameCtrl.text,
@@ -734,13 +837,28 @@ class _BackofficeNewPracticeDialogBodyState
       enrolledLicenseCategory: _enrolledLicenseCategory,
     );
     if (err != null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(err), behavior: SnackBarBehavior.floating),
-      );
+      _setFormError(err);
       return;
     }
+    if (_canAssignRegistryForSubmit &&
+        _effectiveRegistryAssignMode == PracticeRegistryAssignMode.manual) {
+      final parsed = _parseManualRegistryInput();
+      setState(() => _manualRegistryParse = parsed);
+      final inline = _manualRegistryInlineError();
+      if (!parsed.isValid || inline != null) {
+        _setFormError(
+          inline ??
+              'Inserisci un progressivo valido (1–99999). '
+              'Il gestionale compone automaticamente anno e zeri.',
+        );
+        return;
+      }
+    }
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _formError = null;
+    });
     try {
       final submitResult = await runUpdateProtectedMutation(() async {
         final pathRaw = _enrolledCoursePath?.trim();
@@ -789,10 +907,31 @@ class _BackofficeNewPracticeDialogBodyState
           registrationDate: _createPracticeDossierForSubmit
               ? _registrationDate
               : null,
-          assignRegistryNumber: _assignRegistryForSubmit,
+          assignRegistryNumber:
+              _effectiveRegistryAssignMode != PracticeRegistryAssignMode.none,
+          registryAssignMode: _canAssignRegistryForSubmit
+              ? _effectiveRegistryAssignMode
+              : PracticeRegistryAssignMode.none,
+          registryYear: _canAssignRegistryForSubmit ? _registryYear : null,
+          manualRegistryNumber:
+              _effectiveRegistryAssignMode == PracticeRegistryAssignMode.manual
+              ? _parseManualRegistryInput().number
+              : null,
+          registryAssignReason: _historicalImport
+              ? 'Inserimento pratica storica ${_registryYear}'
+              : (_effectiveRegistryAssignMode ==
+                        PracticeRegistryAssignMode.manual
+                    ? 'Assegnazione manuale registro ${_registryYear}'
+                    : null),
+          registryConfirmationStatus: _canAssignRegistryForSubmit
+              ? _registryConfirmationStatus
+              : null,
+          isHistoricalImport: _historicalImport,
         );
 
-        final feeCents = _selectedTemplate?.defaultRegistrationFeeCents ?? 0;
+        final feeCents = _historicalImport
+            ? 0
+            : (_selectedTemplate?.defaultRegistrationFeeCents ?? 0);
         var feeSetOk = false;
         if (feeCents > 0) {
           try {
@@ -899,14 +1038,17 @@ class _BackofficeNewPracticeDialogBodyState
         );
       } else if (mounted &&
           _createPracticeDossierForSubmit &&
-          !_assignRegistryForSubmit) {
+          _effectiveRegistryAssignMode == PracticeRegistryAssignMode.none) {
         final feePart = feeSetOk
             ? ' Quota iscrizione: ${BackofficeFormatters.moneyEur(feeCents)}.'
             : '';
+        final why = _isRenewalOrDuplicatePractice
+            ? 'rinnovo/duplicato'
+            : 'numero non assegnato';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Fascicolo creato senza numero di registro (rinnovo/duplicato).$feePart',
+              'Fascicolo creato senza numero di registro ($why).$feePart',
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -926,21 +1068,38 @@ class _BackofficeNewPracticeDialogBodyState
       if (mounted) {
         Navigator.of(context).pop(outcome);
       }
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('Nuova pratica submit error: $e\n$st');
+      final raw = e is StateError ? e.message : e.toString();
+      final isRegistryConflict = raw.contains('registry_number_already_assigned') ||
+          raw.contains('registry_number_blocked_by_ledger');
+      if (mounted &&
+          isRegistryConflict &&
+          _effectiveRegistryAssignMode == PracticeRegistryAssignMode.manual) {
+        final n = _parseManualRegistryInput().number;
+        if (n != null) {
+          _reservedRegistryKeys.add(_registryReserveKey(_registryYear, n));
+        }
+        setState(() => _manualRegistryParse = _parseManualRegistryInput());
+      }
       final msg =
           friendlyStudentWriteError(e) ??
-          (e is StateError
-              ? e.message
-              : e is ArgumentError
-              ? (e.message?.toString() ?? 'Dati non validi.')
-              : 'Operazione non riuscita. Controlla i campi e riprova.');
+          (isRegistryConflict
+              ? (_manualRegistryInlineError() ??
+                  'Numero registro già utilizzato o riservato per l’anno selezionato.')
+              : (e is ArgumentError
+                    ? (e.message?.toString() ?? 'Dati non validi.')
+                    : (e is StateError
+                          ? e.message
+                          : 'Operazione non riuscita. Controlla i campi e riprova.')));
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
-        );
+        setState(() {
+          _busy = false;
+          _formError = msg;
+        });
       }
     } finally {
-      if (mounted) {
+      if (mounted && _busy) {
         setState(() => _busy = false);
       }
     }
@@ -1025,9 +1184,14 @@ class _BackofficeNewPracticeDialogBodyState
         ],
       ),
       content: SizedBox(
-        width: 480,
-        child: SingleChildScrollView(
-          child: Column(
+        width: (MediaQuery.sizeOf(context).width - 48).clamp(280.0, 480.0),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+          ),
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
@@ -1037,6 +1201,44 @@ class _BackofficeNewPracticeDialogBodyState
                   context,
                 ).textTheme.bodySmall?.copyWith(color: AppVisual.inkMuted),
               ),
+              if (_formError != null) ...[
+                const SizedBox(height: 10),
+                Material(
+                  key: const ValueKey('new-practice-form-error'),
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _formError!,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onErrorContainer,
+                                  height: 1.35,
+                                ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Chiudi messaggio',
+                          onPressed: _busy ? null : _clearFormError,
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               _sectionTitle('Anagrafica'),
               _labeledField(
                 'Cognome *',
@@ -1709,7 +1911,7 @@ class _BackofficeNewPracticeDialogBodyState
                   const SizedBox(height: 8),
                   Text(
                     'Rinnovo/duplicato: il fascicolo viene creato ma non viene '
-                    'assegnato alcun numero di registro automatico.',
+                    'assegnato alcun numero di registro.',
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: AppVisual.inkMuted),
@@ -1717,7 +1919,7 @@ class _BackofficeNewPracticeDialogBodyState
                 ],
                 const SizedBox(height: 12),
                 _labeledField(
-                  'Data iscrizione al registro *',
+                  'Data effettiva iscrizione/pratica *',
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
@@ -1734,60 +1936,190 @@ class _BackofficeNewPracticeDialogBodyState
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppVisual.ivoryDeep,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppVisual.border),
+                if (!_isRenewalOrDuplicatePractice) ...[
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    value: _historicalImport,
+                    onChanged: _busy
+                        ? null
+                        : (v) {
+                            setState(() {
+                              _historicalImport = v ?? false;
+                              if (_historicalImport) {
+                                _registryAssignMode =
+                                    PracticeRegistryAssignMode.manual;
+                                _createAppAccess = false;
+                              }
+                            });
+                            if (_historicalImport) {
+                              _ensureReservedRegistryNumbersLoaded();
+                              _refreshManualRegistryParse();
+                            }
+                          },
+                    title: const Text('Inserisci pratica storica'),
+                    subtitle: const Text(
+                      'Import da registro cartaceo 2025/2026. '
+                      'Non attiva acquisti né accessi automatici.',
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            size: 20,
-                            color: AppVisual.logoBlue,
+                  _labeledField(
+                    'Anno del registro *',
+                    child: DropdownButtonFormField<int>(
+                      key: const ValueKey('new-practice-registry-year'),
+                      // ignore: deprecated_member_use
+                      value: _registryYear,
+                      isExpanded: true,
+                      items: [
+                        for (final y in practiceRegistrySelectableYears())
+                          DropdownMenuItem(value: y, child: Text('$y')),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (y) {
+                              if (y == null) return;
+                              setState(() => _registryYear = y);
+                              _refreshManualRegistryParse();
+                            },
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _labeledField(
+                    'Modalità assegnazione numero *',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final m in PracticeRegistryAssignMode.values)
+                          RadioListTile<PracticeRegistryAssignMode>(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(m.labelIt),
+                            value: m,
+                            // ignore: deprecated_member_use
+                            groupValue: _registryAssignMode,
+                            // ignore: deprecated_member_use
+                            onChanged: _busy
+                                ? null
+                                : (v) {
+                                    if (v == null) return;
+                                    setState(() => _registryAssignMode = v);
+                                    if (v ==
+                                        PracticeRegistryAssignMode.manual) {
+                                      _ensureReservedRegistryNumbersLoaded();
+                                      _refreshManualRegistryParse();
+                                    }
+                                  },
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Import e numerazione registro',
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(
-                                    color: AppVisual.logoBlueDeep,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                      ],
+                    ),
+                  ),
+                  if (_registryAssignMode ==
+                      PracticeRegistryAssignMode.manual) ...[
+                    const SizedBox(height: 8),
+                    _labeledField(
+                      'Numero progressivo *',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            key: const ValueKey(
+                              'new-practice-manual-registry-number',
+                            ),
+                            controller: _manualRegistryNumberCtrl,
+                            enabled: !_busy,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
+                            inputFormatters: [
+                              LengthLimitingTextInputFormatter(11),
+                            ],
+                            decoration: InputDecoration(
+                              hintText: 'Es. 1',
+                              helperText:
+                                  'Digita solo il progressivo. Anno, barra e zeri '
+                                  'sono automatici.',
+                              border: const OutlineInputBorder(),
+                              errorText: _manualRegistryInlineError(),
                             ),
                           ),
+                          if (_manualRegistryParse.isValid &&
+                              _manualRegistryInlineError() == null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Anteprima registro: '
+                              '${formatPracticeRegistryCode(year: _registryYear, number: _manualRegistryParse.number!)}',
+                              key: const ValueKey(
+                                'new-practice-manual-registry-preview',
+                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                          if (_reservedRegistryLoading)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6),
+                              child: LinearProgressIndicator(minHeight: 2),
+                            ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Per pratiche storiche seleziona la data reale di iscrizione al registro '
-                        'cartaceo. All’apertura del modulo la data proposta è quella odierna: se stai '
-                        'inserendo pratiche del 2025 o del 2026, impostala dal calendario.\n\n'
-                        'Se scegli una data nel 2025, il codice sarà del tipo 2025/00001 '
-                        '(con progressivo assegnato automaticamente). Se scegli una data nel 2026, '
-                        'sarà del tipo 2026/00001 (sempre con progressivo automatico). L’anno nel '
-                        'codice segue l’anno della data che imposti qui.\n\n'
-                        'Il numero progressivo non è scelto manualmente e non viene calcolato dall’app: '
-                        'viene assegnato solo dalla procedura sul database (RPC) dopo la creazione del dossier.\n\n'
-                        'Inserisci le pratiche nello stesso ordine del registro cartaceo per mantenere la '
-                        'numerazione coerente.',
+                    ),
+                  ],
+                  if (_registryAssignMode == PracticeRegistryAssignMode.none)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Pratica senza numero: potrai assegnarlo dopo dalla Scheda 360.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppVisual.inkMuted,
-                          height: 1.4,
                         ),
                       ),
-                    ],
+                    ),
+                  const SizedBox(height: 12),
+                  _labeledField(
+                    'Classificazione gestionale',
+                    child: DropdownButtonFormField<
+                        PracticeRegistryConfirmationStatus>(
+                      // ignore: deprecated_member_use
+                      value: _registryConfirmationStatus,
+                      isExpanded: true,
+                      items: [
+                        for (final s
+                            in PracticeRegistryConfirmationStatus.values)
+                          DropdownMenuItem(
+                            value: s,
+                            child: Text(
+                              s.labelIt,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (s) {
+                              if (s == null) return;
+                              setState(() => _registryConfirmationStatus = s);
+                            },
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'L’anno registro è indipendente dalla data di creazione software. '
+                    'created_at resta tecnico; la data effettiva è quella impostata sopra. '
+                    'Modifica solo gestionale: non aggiorna registri ufficiali esterni.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppVisual.inkMuted,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
               ],
               _sectionTitle('Accesso app'),
@@ -1880,6 +2212,7 @@ class _BackofficeNewPracticeDialogBodyState
                 ),
               ],
             ],
+            ),
           ),
         ),
       ),

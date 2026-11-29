@@ -20,6 +20,7 @@ class PracticeRegistryAssignController {
   Future<PracticeRegistryAssignment> assign({
     required PracticeDossierId practiceDossierId,
     required DateTime registrationDate,
+    int? registryYear,
   }) async {
     if (_busy) {
       throw StateError('Assegnazione registro già in corso.');
@@ -29,6 +30,7 @@ class PracticeRegistryAssignController {
       return await repository.assignPracticeRegistryNumber(
         practiceDossierId: practiceDossierId,
         registrationDate: registrationDate,
+        registryYear: registryYear,
       );
     } finally {
       _busy = false;
@@ -45,12 +47,14 @@ Future<PracticeRegistryAssignment?> showAssignPracticeRegistryNumberDialog({
   required BackofficeRepository repository,
   required PracticeDossierId practiceDossierId,
   required DateTime registrationDate,
+  int? registryYear,
   String? studentFullName,
   PracticeRegistryAssignController? controller,
 }) async {
   final ctrl =
       controller ?? PracticeRegistryAssignController(repository: repository);
-  final year = practiceRegistryYearFromRegistrationDate(registrationDate);
+  final year =
+      registryYear ?? practiceRegistryYearFromRegistrationDate(registrationDate);
 
   return showUpdateProtectedDialog<PracticeRegistryAssignment>(
     context: context,
@@ -98,6 +102,7 @@ class _AssignPracticeRegistryConfirmDialogState
       final assignment = await widget.controller.assign(
         practiceDossierId: widget.practiceDossierId,
         registrationDate: widget.registrationDate,
+        registryYear: widget.registryYear,
       );
       if (!mounted) return;
       Navigator.of(context).pop(assignment);

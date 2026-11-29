@@ -4,9 +4,11 @@ import '../config/supabase_config.dart';
 import '../data/license_catalog.dart';
 import '../data/supabase/quiz_attempt_history_data_source.dart';
 import '../debug/quiz_flow_debug.dart';
-import '../domain/lesson_sheet_catalog_filter.dart';
+import '../domain/progressive_lesson_sheets.dart';
 import '../domain/quiz_license_category.dart';
 import '../models/license_models.dart';
+import '../repositories/practice_cycle_repository.dart';
+import '../repositories/student_quiz_repository.dart';
 import 'lesson_quiz_list_page.dart';
 import '../widgets/app_empty_state.dart';
 import '../widgets/staff_preview_app_bar_badge.dart';
@@ -40,9 +42,6 @@ class _LessonListPageState extends State<LessonListPage> {
   String? _loadError;
   List<LessonItem> _lessons = const [];
   Map<int, int> _sheetCountsByLesson = const {};
-
-  QuizAttemptHistoryDataSource get _history =>
-      widget.historyDataSourceOverride ?? quizAttemptHistoryDataSource;
 
   @override
   void initState() {
@@ -78,15 +77,21 @@ class _LessonListPageState extends State<LessonListPage> {
       return;
     }
 
-    // Demo locale senza Supabase: nessun catalogo remoto → mostra catalogo statico.
-    // Produzione: source of truth = quiz_sets (kind=lesson).
+    final perSheet = questionsPerSheetForLicenseCategory(widget.categoryId);
+
+    // Demo locale senza Supabase: catalogo statico con densità progressiva.
     if (!SupabaseConfig.isConfigured &&
         widget.historyDataSourceOverride == null) {
       setState(() {
         _lessons = category.lessons;
         _sheetCountsByLesson = {
           for (final lesson in category.lessons)
-            lesson.number: lesson.quizSheets,
+            lesson.number: progressiveLessonSheetCount(
+              remainingQuestionsInLesson: lesson.quizSheets > 0
+                  ? lesson.quizSheets * perSheet
+                  : 0,
+              questionsPerSheet: perSheet,
+            ),
         };
         _loading = false;
       });
@@ -94,18 +99,38 @@ class _LessonListPageState extends State<LessonListPage> {
     }
 
     try {
-      final catalog = await _history.fetchLessonSheetCatalog(
-        licenseCategoryDb: dbCategory,
+      final lessonNumbers = category.lessons.map((l) => l.number).toList();
+      final byLesson = await studentQuizRepository.fetchQuestionsForLessons(
+        categoryId: widget.categoryId,
+        lessonNumbers: lessonNumbers,
       );
-      final withSheets = lessonNumbersWithRealSheets(catalog);
-      final filtered = filterLessonsWithRealSheets(
-        catalogLessons: category.lessons,
-        lessonNumbersWithSheets: withSheets,
-      );
-      final numbers = distinctLessonSheetNumbersByLesson(catalog);
-      final counts = {
-        for (final entry in numbers.entries) entry.key: entry.value.length,
-      };
+
+      PracticeCycleState? cycle;
+      try {
+        cycle = await practiceCycleRepository.load(
+          category: widget.categoryId,
+        );
+      } on PracticeCycleException catch (err) {
+        if (!err.unavailable) rethrow;
+      }
+
+      final completed = cycle?.completedQuestionIds ?? const <String>{};
+      final counts = <int, int>{};
+      final filtered = <LessonItem>[];
+      for (final lesson in category.lessons) {
+        final questions = byLesson[lesson.number] ?? const [];
+        // Mostra tutte le lezioni con banco progressivo, anche se residue = 0.
+        if (questions.isEmpty) continue;
+        filtered.add(lesson);
+        final summary = summarizeProgressiveLessonBank(
+          lessonPool: questions,
+          completedQuestionIds: completed,
+          questionsPerSheet: perSheet,
+        );
+        // Fonte identica al dettaglio: schede residue nel ciclo corrente.
+        counts[lesson.number] = summary.remainingSheets;
+      }
+
       if (!mounted) return;
       setState(() {
         _lessons = filtered;
@@ -113,7 +138,7 @@ class _LessonListPageState extends State<LessonListPage> {
         _loading = false;
       });
     } catch (err, st) {
-      debugPrint('LessonListPage catalog load error: $err\n$st');
+      debugPrint('LessonListPage progressive catalog load error: $err\n$st');
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -135,8 +160,8 @@ class _LessonListPageState extends State<LessonListPage> {
       appBar: AppBar(
         backgroundColor: _primaryColor,
         foregroundColor: Colors.white,
-        title: const Text('Lezioni'),
-        centerTitle: true,
+        title: const Text('Lezioni e schede'),
+        centerTitle: false,
         actions: const [StaffPreviewAppBarBadge()],
       ),
       body: _loading
@@ -151,75 +176,94 @@ class _LessonListPageState extends State<LessonListPage> {
               onPrimaryActionPressed: _loadLessons,
             )
           : hasActiveLessons
-          ? ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: [
-                Text(
-                  widget.categoryId == LicenseCategoryId.d1
-                      ? 'Percorso D1 attivo: seleziona una lezione per aprire le schede quiz '
-                            '(${category.name}). Le schede seguono le abilitazioni della scuola.'
-                      : 'Seleziona una lezione per visualizzare le relative schede quiz '
-                            '(${category.name}).',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: _textPrimaryColor,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ...List.generate(_lessons.length, (index) {
-                  final lesson = _lessons[index];
+          ? LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 900;
+                final twoCol = constraints.maxWidth >= 700;
+                final contentMaxW = wide
+                    ? 1120.0
+                    : twoCol
+                    ? 920.0
+                    : constraints.maxWidth;
+                final intro = widget.categoryId == LicenseCategoryId.d1
+                    ? 'Percorso D1: apri una lezione per le schede progressive del ciclo corrente '
+                          '(stesso progresso delle Multischede). '
+                          'Le abilitazioni seguono quanto impostato dalla scuola.'
+                    : 'Apri una lezione per le schede progressive del ciclo corrente '
+                          '(stesso progresso delle Multischede).';
 
-                  return Card(
-                    color: _cardColor,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      leading: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: _primaryColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(lesson.icon, color: _primaryColor),
-                      ),
-                      title: Text(
-                        lesson.title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: _textPrimaryColor,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${_sheetCountsByLesson[lesson.number] ?? 0} schede',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: _textPrimaryColor.withValues(alpha: 0.8),
-                        ),
-                      ),
-                      trailing: const Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 18,
-                        color: _secondaryColor,
-                      ),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => LessonQuizListPage(
-                            lessonNumber: lesson.number,
-                            categoryId: category.id,
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: contentMaxW),
+                    child: CustomScrollView(
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            wide ? 24 : 16,
+                            16,
+                            wide ? 24 : 16,
+                            8,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: Text(
+                              intro,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: _textPrimaryColor.withValues(
+                                  alpha: 0.88,
+                                ),
+                                height: 1.35,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            wide ? 24 : 16,
+                            8,
+                            wide ? 24 : 16,
+                            24,
+                          ),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: twoCol ? 2 : 1,
+                                  mainAxisSpacing: 12,
+                                  crossAxisSpacing: 12,
+                                  childAspectRatio: twoCol
+                                      ? (wide ? 2.55 : 2.2)
+                                      : 3.2,
+                                ),
+                            delegate: SliverChildBuilderDelegate((
+                              context,
+                              index,
+                            ) {
+                              final lesson = _lessons[index];
+                              final sheets =
+                                  _sheetCountsByLesson[lesson.number] ?? 0;
+                              return _LessonGridCard(
+                                lesson: lesson,
+                                sheetCount: sheets,
+                                onTap: () async {
+                                  await Navigator.push<void>(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => LessonQuizListPage(
+                                        lessonNumber: lesson.number,
+                                        categoryId: category.id,
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted) await _loadLessons();
+                                },
+                              );
+                            }, childCount: _lessons.length),
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                }),
-              ],
+                  ),
+                );
+              },
             )
           : _LessonsEmptyState(
               categoryId: category.id,
@@ -227,6 +271,95 @@ class _LessonListPageState extends State<LessonListPage> {
               isAvailable: category.isAvailable,
               onChooseAnotherCategory: () => Navigator.maybePop(context),
             ),
+    );
+  }
+}
+
+class _LessonGridCard extends StatefulWidget {
+  const _LessonGridCard({
+    required this.lesson,
+    required this.sheetCount,
+    required this.onTap,
+  });
+
+  final LessonItem lesson;
+  final int sheetCount;
+  final VoidCallback onTap;
+
+  @override
+  State<_LessonGridCard> createState() => _LessonGridCardState();
+}
+
+class _LessonGridCardState extends State<_LessonGridCard> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: _LessonListPageState._cardColor,
+      elevation: _pressed ? 0.5 : 1.5,
+      shadowColor: Colors.black.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: widget.onTap,
+        onHighlightChanged: (v) => setState(() => _pressed = v),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: _LessonListPageState._primaryColor.withValues(
+                    alpha: 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  widget.lesson.icon,
+                  color: _LessonListPageState._primaryColor,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      widget.lesson.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: _LessonListPageState._textPrimaryColor,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${widget.sheetCount} schede',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: _LessonListPageState._textPrimaryColor
+                            .withValues(alpha: 0.72),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: _LessonListPageState._secondaryColor,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -433,9 +433,9 @@ void main() {
       expect(find.text('INIZIA MULTISCHEDA'), findsNothing);
     });
 
-    testWidgets('locked subset of sheets reduces Multischeda count', (
-      tester,
-    ) async {
+    testWidgets(
+      'unlock parziale catalogo non altera schede progressive del banco',
+      (tester) async {
       await _pumpSetup(
         tester,
         repo: repo,
@@ -445,9 +445,11 @@ void main() {
         },
       );
 
-      expect(find.textContaining('4 schede'), findsWidgets);
+      // Pool L2=40 → 2 schede progressive residue (non le 4 schede catalogo unlock).
+      expect(find.textContaining('2 schede'), findsWidgets);
       await _toggleLesson(tester, 2);
       await _toggleLesson(tester, 4);
+      // 80 residue / 20 = 4 Multischede.
       expect(
         find.byKey(const Key('multi_topic_total_sheets_value_4')),
         findsOneWidget,

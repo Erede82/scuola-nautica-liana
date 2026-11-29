@@ -52,6 +52,12 @@ class BackofficeDemoStore extends ChangeNotifier {
   final List<BackofficeActivityEvent> _activityLog;
   final Map<int, int> _mockRegistrySeqByYear = {};
 
+  /// Ledger mock: numeri voided/reserved che bloccano il riuso automatico.
+  final Set<String> _mockRegistryLedgerOccupied = {};
+  final List<PracticeRegistryRectification> mockRectificationAudit = [];
+
+  static String _ledgerKey(int year, int number) => '$year#$number';
+
   List<StudentProfile> get profiles => List.unmodifiable(_profiles);
 
   /// Profili arricchiti con `practice_dossiers.practice_type` per l’elenco sidebar.
@@ -652,6 +658,9 @@ class BackofficeDemoStore extends ChangeNotifier {
           : authorityNotes!.trim(),
       lastCheckedAt: existing?.lastCheckedAt,
       updatedByStaffId: existing?.updatedByStaffId,
+      registryConfirmationStatus:
+          existing?.registryConfirmationStatus ??
+              PracticeRegistryConfirmationStatus.provvisorio,
     );
 
     _practice[studentId] = merged;
@@ -1219,6 +1228,7 @@ class BackofficeDemoStore extends ChangeNotifier {
   PracticeRegistryAssignment assignPracticeRegistryNumber({
     required PracticeDossierId practiceDossierId,
     required DateTime registrationDate,
+    int? registryYear,
   }) {
     StudentId? sid;
     PracticeLicenseDossier? cur;
@@ -1247,13 +1257,14 @@ class BackofficeDemoStore extends ChangeNotifier {
       );
     }
 
-    final y = registrationDate.year;
+    final y = registryYear ?? registrationDate.year;
     final mo = registrationDate.month;
     final da = registrationDate.day;
-    _mockRegistrySeqByYear[y] = (_mockRegistrySeqByYear[y] ?? 0) + 1;
-    final n = _mockRegistrySeqByYear[y]!;
-    final code = '$y/${n.toString().padLeft(5, '0')}';
+    final n = _nextRegistryNumberMock(y);
+    final code = formatPracticeRegistryCode(year: y, number: n);
     final regOnly = DateTime(y, mo, da);
+    _mockRegistryLedgerOccupied.add(_ledgerKey(y, n));
+    _mockRegistrySeqByYear[y] = n;
     _practice[sid] = PracticeLicenseDossier(
       id: cur.id,
       studentId: cur.studentId,
@@ -1271,6 +1282,7 @@ class BackofficeDemoStore extends ChangeNotifier {
       authorityNotes: cur.authorityNotes,
       lastCheckedAt: cur.lastCheckedAt,
       updatedByStaffId: cur.updatedByStaffId,
+      registryConfirmationStatus: cur.registryConfirmationStatus,
     );
     notifyListeners();
     return PracticeRegistryAssignment(
@@ -1280,6 +1292,280 @@ class BackofficeDemoStore extends ChangeNotifier {
       registryNumber: n,
       registryCode: code,
     );
+  }
+
+  int _nextRegistryNumberMock(int year) {
+    var maxN = _mockRegistrySeqByYear[year] ?? 0;
+    for (final d in _practice.values) {
+      if (d?.registryYear == year && d?.registryNumber != null) {
+        if (d!.registryNumber! > maxN) maxN = d.registryNumber!;
+      }
+    }
+    for (final key in _mockRegistryLedgerOccupied) {
+      if (!key.startsWith('$year#')) continue;
+      final n = int.tryParse(key.split('#').last) ?? 0;
+      if (n > maxN) maxN = n;
+    }
+    return maxN + 1;
+  }
+
+  PracticeRegistryAssignment assignPracticeRegistryNumberManual({
+    required PracticeDossierId practiceDossierId,
+    required int registryYear,
+    required int registryNumber,
+    required String reason,
+    DateTime? registrationDate,
+    String source = 'manual',
+  }) {
+    if (!isValidPracticeRegistryNumberInput(registryNumber)) {
+      throw StateError('invalid_registry_number');
+    }
+    if (registryYear < 2000 || registryYear > 2100) {
+      throw StateError('invalid_registry_year');
+    }
+    final trimmed = reason.trim();
+    if (trimmed.length < 5) {
+      throw StateError('reason_required_min_5_chars');
+    }
+
+    StudentId? sid;
+    PracticeLicenseDossier? cur;
+    for (final e in _practice.entries) {
+      final d = e.value;
+      if (d != null && d.id == practiceDossierId) {
+        sid = e.key;
+        cur = d;
+        break;
+      }
+    }
+    if (sid == null || cur == null) {
+      throw StateError('practice_dossier_not_found');
+    }
+    if (cur.practiceType != 'new_license') {
+      throw StateError('registry_assign_only_new_license');
+    }
+    if (cur.registryYear != null && cur.registryNumber != null) {
+      throw StateError('registry_already_assigned_use_rectify');
+    }
+    for (final d in _practice.values) {
+      if (d == null || d.id == practiceDossierId) continue;
+      if (d.registryYear == registryYear &&
+          d.registryNumber == registryNumber) {
+        throw StateError('registry_number_already_assigned');
+      }
+    }
+    final key = _ledgerKey(registryYear, registryNumber);
+    if (_mockRegistryLedgerOccupied.contains(key)) {
+      throw StateError('registry_number_blocked_by_ledger');
+    }
+
+    final code =
+        formatPracticeRegistryCode(year: registryYear, number: registryNumber);
+    final rd = registrationDate ?? cur.registrationDate ?? DateTime.now();
+    final regOnly = DateTime(rd.year, rd.month, rd.day);
+    _mockRegistryLedgerOccupied.add(key);
+    if (registryNumber > (_mockRegistrySeqByYear[registryYear] ?? 0)) {
+      _mockRegistrySeqByYear[registryYear] = registryNumber;
+    }
+    _practice[sid] = PracticeLicenseDossier(
+      id: cur.id,
+      studentId: cur.studentId,
+      practiceType: cur.practiceType,
+      registrationDate: cur.registrationDate ?? regOnly,
+      registryYear: registryYear,
+      registryNumber: registryNumber,
+      registryCode: code,
+      practiceNumber: cur.practiceNumber,
+      licenseNumber: cur.licenseNumber,
+      issueDate: cur.issueDate,
+      expirationDate: cur.expirationDate,
+      documentStatus: cur.documentStatus,
+      practiceStatus: cur.practiceStatus,
+      authorityNotes: cur.authorityNotes,
+      lastCheckedAt: cur.lastCheckedAt,
+      updatedByStaffId: cur.updatedByStaffId,
+      registryConfirmationStatus: cur.registryConfirmationStatus,
+    );
+    mockRectificationAudit.add(
+      PracticeRegistryRectification(
+        practiceDossierId: cur.id,
+        studentId: sid,
+        oldRegistryYear: 0,
+        oldRegistryNumber: 0,
+        oldRegistryCode: null,
+        registryYear: registryYear,
+        registryNumber: registryNumber,
+        registryCode: code,
+        reason: 'assegnazione_$source: $trimmed',
+      ),
+    );
+    notifyListeners();
+    return PracticeRegistryAssignment(
+      practiceDossierId: cur.id,
+      registrationDate: cur.registrationDate ?? regOnly,
+      registryYear: registryYear,
+      registryNumber: registryNumber,
+      registryCode: code,
+    );
+  }
+
+  /// Rettifica mock: UNIQUE per anno, vecchio numero resta nel ledger (no riuso).
+  PracticeRegistryRectification rectifyPracticeRegistryNumber({
+    required PracticeDossierId practiceDossierId,
+    required int newRegistryNumber,
+    required String reason,
+    int? registryYear,
+  }) {
+    if (!isValidPracticeRegistryNumberInput(newRegistryNumber)) {
+      throw StateError('invalid_registry_number');
+    }
+    final trimmed = reason.trim();
+    if (trimmed.length < 5) {
+      throw StateError('reason_required_min_5_chars');
+    }
+
+    StudentId? sid;
+    PracticeLicenseDossier? cur;
+    for (final e in _practice.entries) {
+      final d = e.value;
+      if (d != null && d.id == practiceDossierId) {
+        sid = e.key;
+        cur = d;
+        break;
+      }
+    }
+    if (sid == null || cur == null) {
+      throw StateError('practice_dossier_not_found');
+    }
+    if (cur.practiceType != 'new_license') {
+      throw StateError('registry_rectify_only_new_license');
+    }
+    if (cur.registryYear == null || cur.registryNumber == null) {
+      throw StateError('registry_not_assigned_use_assign_rpc');
+    }
+
+    final year = registryYear ?? cur.registryYear!;
+    if (year == cur.registryYear && newRegistryNumber == cur.registryNumber) {
+      throw StateError('registry_number_unchanged');
+    }
+
+    for (final d in _practice.values) {
+      if (d == null || d.id == practiceDossierId) continue;
+      if (d.registryYear == year && d.registryNumber == newRegistryNumber) {
+        throw StateError('registry_number_already_assigned');
+      }
+    }
+    final newKey = _ledgerKey(year, newRegistryNumber);
+    if (_mockRegistryLedgerOccupied.contains(newKey)) {
+      // Occupato solo se non è il vecchio dello stesso dossier nello stesso anno.
+      final oldKey = _ledgerKey(cur.registryYear!, cur.registryNumber!);
+      if (newKey != oldKey) {
+        throw StateError('registry_number_blocked_by_ledger');
+      }
+    }
+
+    final oldYear = cur.registryYear!;
+    final oldNumber = cur.registryNumber!;
+    final oldCode = cur.registryCode;
+    final newCode =
+        formatPracticeRegistryCode(year: year, number: newRegistryNumber);
+
+    // Vecchio resta nel ledger (voided semanticamente): non rimuovere.
+    _mockRegistryLedgerOccupied.add(_ledgerKey(oldYear, oldNumber));
+    _mockRegistryLedgerOccupied.add(newKey);
+    if (newRegistryNumber > (_mockRegistrySeqByYear[year] ?? 0)) {
+      _mockRegistrySeqByYear[year] = newRegistryNumber;
+    }
+
+    _practice[sid] = PracticeLicenseDossier(
+      id: cur.id,
+      studentId: cur.studentId,
+      practiceType: cur.practiceType,
+      registrationDate: cur.registrationDate,
+      registryYear: year,
+      registryNumber: newRegistryNumber,
+      registryCode: newCode,
+      practiceNumber: cur.practiceNumber,
+      licenseNumber: cur.licenseNumber,
+      issueDate: cur.issueDate,
+      expirationDate: cur.expirationDate,
+      documentStatus: cur.documentStatus,
+      practiceStatus: cur.practiceStatus,
+      authorityNotes: cur.authorityNotes,
+      lastCheckedAt: cur.lastCheckedAt,
+      updatedByStaffId: cur.updatedByStaffId,
+      registryConfirmationStatus: cur.registryConfirmationStatus,
+    );
+
+    final result = PracticeRegistryRectification(
+      practiceDossierId: cur.id,
+      studentId: sid,
+      oldRegistryYear: oldYear,
+      oldRegistryNumber: oldNumber,
+      oldRegistryCode: oldCode,
+      registryYear: year,
+      registryNumber: newRegistryNumber,
+      registryCode: newCode,
+      reason: trimmed,
+      disclaimer:
+          'Modifica solo del gestionale: non aggiorna automaticamente registri ufficiali esterni.',
+    );
+    mockRectificationAudit.add(result);
+    notifyListeners();
+    return result;
+  }
+
+  PracticeRegistryConfirmationStatus setPracticeRegistryConfirmationStatus({
+    required PracticeDossierId practiceDossierId,
+    required PracticeRegistryConfirmationStatus status,
+    String? reason,
+  }) {
+    StudentId? sid;
+    PracticeLicenseDossier? cur;
+    for (final e in _practice.entries) {
+      final d = e.value;
+      if (d != null && d.id == practiceDossierId) {
+        sid = e.key;
+        cur = d;
+        break;
+      }
+    }
+    if (sid == null || cur == null) {
+      throw StateError('practice_dossier_not_found');
+    }
+    _practice[sid] = PracticeLicenseDossier(
+      id: cur.id,
+      studentId: cur.studentId,
+      practiceType: cur.practiceType,
+      registrationDate: cur.registrationDate,
+      registryYear: cur.registryYear,
+      registryNumber: cur.registryNumber,
+      registryCode: cur.registryCode,
+      practiceNumber: cur.practiceNumber,
+      licenseNumber: cur.licenseNumber,
+      issueDate: cur.issueDate,
+      expirationDate: cur.expirationDate,
+      documentStatus: cur.documentStatus,
+      practiceStatus: cur.practiceStatus,
+      authorityNotes: cur.authorityNotes,
+      lastCheckedAt: cur.lastCheckedAt,
+      updatedByStaffId: cur.updatedByStaffId,
+      registryConfirmationStatus: status,
+    );
+    notifyListeners();
+    return status;
+  }
+
+  bool setStudentTestAccountFlag({
+    required StudentId studentId,
+    required bool isTestAccount,
+    String? reason,
+  }) {
+    final i = _profiles.indexWhere((p) => p.id == studentId);
+    if (i < 0) throw StateError('student_not_found');
+    _profiles[i] = _profiles[i].copyWith(isTestAccount: isTestAccount);
+    notifyListeners();
+    return isTestAccount;
   }
 
   /// Nuova anagrafica da gestionale (mock): senza Auth, strutture minime collegate.
@@ -1304,6 +1590,12 @@ class BackofficeDemoStore extends ChangeNotifier {
     String? practiceType,
     DateTime? registrationDate,
     bool assignRegistryNumber = true,
+    PracticeRegistryAssignMode? registryAssignMode,
+    int? registryYear,
+    int? manualRegistryNumber,
+    String? registryAssignReason,
+    PracticeRegistryConfirmationStatus? registryConfirmationStatus,
+    bool isHistoricalImport = false,
   }) {
     final fn = firstName.trim();
     final ln = lastName.trim();
@@ -1365,6 +1657,13 @@ class BackofficeDemoStore extends ChangeNotifier {
 
     final bp = birthPlace?.trim();
     final g = gender?.trim();
+    final enrollmentDate = registrationDate == null
+        ? null
+        : DateTime(
+            registrationDate.year,
+            registrationDate.month,
+            registrationDate.day,
+          );
     final profile = StudentProfile(
       id: id,
       firstName: fn,
@@ -1388,6 +1687,7 @@ class BackofficeDemoStore extends ChangeNotifier {
       internalNotes: notes == null || notes.trim().isEmpty
           ? null
           : notes.trim(),
+      enrollmentDate: enrollmentDate,
       createdAt: now,
       updatedAt: now,
     );
@@ -1436,21 +1736,61 @@ class BackofficeDemoStore extends ChangeNotifier {
       );
       String? assignedRegistryCode;
       String? registryAssignmentNote;
-      if (assignRegistryNumber) {
-        try {
-          final assign = assignPracticeRegistryNumber(
+      final mode =
+          registryAssignMode ??
+          (assignRegistryNumber
+              ? PracticeRegistryAssignMode.automatic
+              : PracticeRegistryAssignMode.none);
+      final year = registryYear ?? reg.year;
+      try {
+        switch (mode) {
+          case PracticeRegistryAssignMode.none:
+            break;
+          case PracticeRegistryAssignMode.automatic:
+            final assign = assignPracticeRegistryNumber(
+              practiceDossierId: dossierId,
+              registrationDate: reg,
+              registryYear: year,
+            );
+            assignedRegistryCode = assign.registryCode;
+          case PracticeRegistryAssignMode.manual:
+            final assign = assignPracticeRegistryNumberManual(
+              practiceDossierId: dossierId,
+              registryYear: year,
+              registryNumber: manualRegistryNumber!,
+              reason:
+                  (registryAssignReason?.trim().isNotEmpty ?? false)
+                  ? registryAssignReason!.trim()
+                  : (isHistoricalImport
+                        ? 'Inserimento pratica storica'
+                        : 'Assegnazione manuale registro'),
+              registrationDate: reg,
+              source: isHistoricalImport ? 'historical' : 'manual',
+            );
+            assignedRegistryCode = assign.registryCode;
+        }
+        if (registryConfirmationStatus != null) {
+          setPracticeRegistryConfirmationStatus(
             practiceDossierId: dossierId,
-            registrationDate: reg,
+            status: registryConfirmationStatus,
           );
-          assignedRegistryCode = assign.registryCode;
-        } catch (e) {
-          registryAssignmentNote = e.toString();
+        }
+      } catch (e) {
+        registryAssignmentNote = e.toString();
+        if (mode == PracticeRegistryAssignMode.manual) {
+          _practice.remove(id);
+          _profiles.removeWhere((p) => p.id == id);
+          throw StateError(
+            'Assegnazione manuale registro fallita: $registryAssignmentNote',
+          );
         }
       }
       _appendActivity(
         studentId: id,
         type: BackofficeActivityType.backofficeStudentCreated,
-        title: 'Nuova pratica (gestionale)',
+        title: isHistoricalImport
+            ? 'Pratica storica (gestionale)'
+            : 'Nuova pratica (gestionale)',
         description: '$fn $ln',
       );
       notifyListeners();
