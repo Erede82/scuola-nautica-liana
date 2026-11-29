@@ -64,7 +64,7 @@ void main() {
         expect(drawer.width!, lessThanOrEqualTo(size.width * 0.85));
         expect(find.text('Area amministrativa'), findsOneWidget);
         expect(find.textContaining('Scuola Nautica'), findsWidgets);
-        expect(find.text('QR Code'), findsNothing);
+        expect(find.text('QR Code'), findsOneWidget);
         expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);
         expect(tester.takeException(), isNull);
       });

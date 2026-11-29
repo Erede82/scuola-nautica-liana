@@ -33,8 +33,9 @@ class _GuidanceAppointmentsDirectoryPageState
   Object? _error;
   bool _loading = true;
 
-  bool _onlyFuture = false;
-  bool _onlyPast = false;
+  // Filtri Future/Passate rimossi dall'UI; restano OFF per non restringere l'agenda.
+  final bool _onlyFuture = false;
+  final bool _onlyPast = false;
 
   /// Lunedì della settimana visualizzata (solo data locale).
   late DateTime _weekMonday = _mondayOf(DateTime.now());
@@ -70,14 +71,6 @@ class _GuidanceAppointmentsDirectoryPageState
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  void _clearFilters() {
-    setState(() {
-      _searchCtrl.clear();
-      _onlyFuture = false;
-      _onlyPast = false;
-    });
   }
 
   void _goToday() {
@@ -433,19 +426,6 @@ class _GuidanceAppointmentsDirectoryPageState
     return names[weekday - 1];
   }
 
-  Widget _buildSearchField() {
-    return TextField(
-      controller: _searchCtrl,
-      decoration: const InputDecoration(
-        hintText: 'Cerca allievo, istruttore, note…',
-        border: OutlineInputBorder(),
-        isDense: true,
-        prefixIcon: Icon(Icons.search_rounded),
-      ),
-      onChanged: (_) => setState(() {}),
-    );
-  }
-
   Widget _buildRefreshButton() {
     return IconButton.filledTonal(
       onPressed: _loading ? null : _load,
@@ -462,34 +442,6 @@ class _GuidanceAppointmentsDirectoryPageState
         size: 20,
       ),
       label: Text(panelOpen ? 'Chiudi' : 'Nuova guida'),
-    );
-  }
-
-  Widget _buildSearchToolbar({required bool compact, required bool panelOpen}) {
-    final padding = const EdgeInsets.fromLTRB(16, 10, 16, 6);
-    if (compact) {
-      return Padding(
-        padding: padding,
-        child: Row(
-          children: [
-            Expanded(child: _buildSearchField()),
-            const SizedBox(width: 8),
-            _buildRefreshButton(),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: padding,
-      child: Row(
-        children: [
-          Expanded(child: _buildSearchField()),
-          const SizedBox(width: 8),
-          _buildNewGuideButton(panelOpen: panelOpen),
-          const SizedBox(width: 6),
-          _buildRefreshButton(),
-        ],
-      ),
     );
   }
 
@@ -563,72 +515,44 @@ class _GuidanceAppointmentsDirectoryPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!widget.embedded)
-            Material(
-              color: AppVisual.logoBlue,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                child: Text(
-                  'Guide / Agenda',
-                  style: textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-          _buildSearchToolbar(compact: compact, panelOpen: showSidePanel),
+          // Toolbar compatta: navigazione settimana + azioni (niente ricerca/filtri Future-Passate).
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+            child: Row(
               children: [
                 IconButton.outlined(
                   onPressed: () => _shiftWeek(-1),
                   icon: const Icon(Icons.chevron_left),
                   tooltip: 'Settimana precedente',
+                  visualDensity: VisualDensity.compact,
                 ),
-                Text(
-                  _weekRangeLabel(),
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                Expanded(
+                  child: Text(
+                    _weekRangeLabel(),
+                    textAlign: TextAlign.center,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 IconButton.outlined(
                   onPressed: () => _shiftWeek(1),
                   icon: const Icon(Icons.chevron_right),
                   tooltip: 'Settimana successiva',
-                ),
-                TextButton(onPressed: _goToday, child: const Text('Oggi')),
-                const SizedBox(width: 8),
-                FilterChip(
-                  label: const Text('Future'),
                   visualDensity: VisualDensity.compact,
-                  selected: _onlyFuture,
-                  onSelected: (v) => setState(() {
-                    _onlyFuture = v;
-                    if (v) _onlyPast = false;
-                  }),
-                ),
-                FilterChip(
-                  label: const Text('Passate'),
-                  visualDensity: VisualDensity.compact,
-                  selected: _onlyPast,
-                  onSelected: (v) => setState(() {
-                    _onlyPast = v;
-                    if (v) _onlyFuture = false;
-                  }),
                 ),
                 TextButton(
-                  onPressed: _clearFilters,
-                  child: const Text('Reimposta filtri'),
+                  onPressed: _goToday,
+                  child: const Text('Oggi'),
                 ),
+                if (!compact) ...[
+                  const SizedBox(width: 4),
+                  _buildNewGuideButton(panelOpen: showSidePanel),
+                ],
+                _buildRefreshButton(),
               ],
             ),
           ),
-          const SizedBox(height: 6),
           Expanded(
             child: useSidePanel
                 ? Row(

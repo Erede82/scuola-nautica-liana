@@ -524,10 +524,14 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
               foregroundColor: Colors.white,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
-              centerTitle: false,
-              titleSpacing: 12,
-              toolbarHeight: 64,
-              title: const SectionAppBarTitle('Accessi studio', logoHeight: 32),
+              centerTitle: true,
+              titleSpacing: 8,
+              toolbarHeight: kLianaAppBarToolbarHeight,
+              title: const SectionAppBarTitle('Accessi studio'),
+              actions: const [
+                LianaAppBarHomeLogoAction(),
+                SizedBox(width: 4),
+              ],
               bottom: showTabs ? _buildTabBar() : null,
             ),
       body: Column(
@@ -922,36 +926,25 @@ class _SelectedStudentSummary extends StatelessWidget {
             if (showDisplayName)
               Text(
                 profile.displayName,
-                style: const TextStyle(
-                  fontFamily: 'Helvetica',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
-                  fontSize: 21,
                   height: 1.2,
                   color: AppVisual.ink,
                 ),
               ),
-            if (phone != null) ...[
+            if (phone != null || email != null) ...[
               if (showDisplayName) const SizedBox(height: 4),
               Text(
-                phone,
-                style: TextStyle(
-                  fontFamily: 'Helvetica',
-                  fontSize: 15,
-                  height: 1.3,
-                  color: AppVisual.ink.withValues(alpha: 0.9),
-                ),
-              ),
-            ],
-            if (email != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                email,
+                [
+                  ?phone,
+                  ?email,
+                ].join('  ·  '),
                 softWrap: true,
-                style: TextStyle(
-                  fontFamily: 'Helvetica',
-                  fontSize: 14,
-                  height: 1.35,
-                  color: AppVisual.ink.withValues(alpha: 0.78),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  height: 1.3,
+                  color: AppVisual.ink.withValues(alpha: 0.82),
                 ),
               ),
             ],
@@ -1242,36 +1235,25 @@ class _StudentAccessCard extends StatelessWidget {
                   children: [
                     Text(
                       profile.displayName,
-                      style: const TextStyle(
-                        fontFamily: 'Helvetica',
+                      style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
-                        fontSize: 16.5,
                         height: 1.25,
                         color: _textPrimaryColor,
                       ),
                     ),
-                    if (phone != null) ...[
+                    if (phone != null || email != null) ...[
                       const SizedBox(height: 4),
                       Text(
-                        phone,
-                        style: TextStyle(
-                          fontFamily: 'Helvetica',
-                          fontSize: 14,
-                          height: 1.3,
-                          color: _textPrimaryColor.withValues(alpha: 0.88),
-                        ),
-                      ),
-                    ],
-                    if (email != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        email,
+                        [
+                          ?phone,
+                          ?email,
+                        ].join('  ·  '),
                         softWrap: true,
-                        style: TextStyle(
-                          fontFamily: 'Helvetica',
-                          fontSize: 13.5,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyMedium?.copyWith(
                           height: 1.3,
-                          color: _textPrimaryColor.withValues(alpha: 0.78),
+                          color: _textPrimaryColor.withValues(alpha: 0.82),
                         ),
                       ),
                     ],

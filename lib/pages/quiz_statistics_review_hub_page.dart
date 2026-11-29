@@ -75,11 +75,16 @@ class QuizStatisticsReviewHubPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: AppVisual.logoBlue,
         foregroundColor: Colors.white,
-        title: const SectionAppBarTitle(
-          'Statistiche e ripasso errori',
-          logoHeight: 28,
-        ),
-        actions: const [StaffPreviewAppBarBadge()],
+        surfaceTintColor: Colors.transparent,
+        toolbarHeight: kLianaAppBarToolbarHeight,
+        titleSpacing: 8,
+        centerTitle: true,
+        title: const SectionAppBarTitle('Statistiche e ripasso errori'),
+        actions: const [
+          StaffPreviewAppBarBadge(),
+          LianaAppBarHomeLogoAction(),
+          SizedBox(width: 4),
+        ],
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {

@@ -296,17 +296,7 @@ class _PracticeDossiersDirectoryPageState
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Text(
-                  'Elenco fascicoli da database. Il dettaglio completo è nella Scheda 360 dell’allievo.',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppVisual.inkMuted,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Row(
                   children: [
                     Expanded(
@@ -314,7 +304,7 @@ class _PracticeDossiersDirectoryPageState
                         controller: _searchCtrl,
                         decoration: const InputDecoration(
                           hintText:
-                              'Cerca per nome, email, telefono, codice registro, n. pratica…',
+                              'Cerca nome, email, telefono, registro…',
                           border: OutlineInputBorder(),
                           isDense: true,
                           prefixIcon: Icon(Icons.search_rounded),
@@ -322,7 +312,7 @@ class _PracticeDossiersDirectoryPageState
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     FilterChip(
                       label: const Text('Priorità'),
                       selected: _sortByPriority,
@@ -330,18 +320,18 @@ class _PracticeDossiersDirectoryPageState
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       onSelected: (v) => setState(() => _sortByPriority = v),
                     ),
-                    const SizedBox(width: 4),
                     IconButton.filledTonal(
                       onPressed: _loading ? null : _load,
                       icon: const Icon(Icons.refresh_rounded),
                       tooltip: 'Aggiorna elenco',
+                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),
               ),
               if (_items != null && !_loading && _error == null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                   child: _PracticeDirectoryDashboard(
                     overview: PracticeDirectoryOverview.fromItems(_items!),
                     active: _filterState.activeDashboardCard,
@@ -353,21 +343,21 @@ class _PracticeDossiersDirectoryPageState
                 child: ListView(
                   shrinkWrap: true,
                   physics: const ClampingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                   children: [
                     Wrap(
                       spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.end,
                       children: [
                         LayoutBuilder(
                           builder: (context, c) {
                             final dropW = (c.maxWidth - 8) / 2;
-                            final w = dropW.clamp(220.0, 360.0);
+                            final w = dropW.clamp(160.0, 280.0);
 
                             return Wrap(
                               spacing: 8,
-                              runSpacing: 10,
+                              runSpacing: 6,
                               crossAxisAlignment: WrapCrossAlignment.end,
                               children: [
                                 _PracticeFilterField<String?>(
@@ -399,6 +389,7 @@ class _PracticeDossiersDirectoryPageState
                                 FilterChip(
                                   label: const Text('Senza n. registro'),
                                   selected: _onlyWithoutRegistry,
+                                  visualDensity: VisualDensity.compact,
                                   onSelected: (v) => setState(
                                     () => _onlyWithoutRegistry = v,
                                   ),
@@ -406,6 +397,7 @@ class _PracticeDossiersDirectoryPageState
                                 FilterChip(
                                   label: const Text('Documenti da completare'),
                                   selected: _onlyDocsIncomplete,
+                                  visualDensity: VisualDensity.compact,
                                   onSelected: (v) => setState(() {
                                     _onlyDocsIncomplete = v;
                                     if (v) _onlyMedicalAttention = false;
@@ -414,6 +406,7 @@ class _PracticeDossiersDirectoryPageState
                                 FilterChip(
                                   label: const Text('Medico in attenzione'),
                                   selected: _onlyMedicalAttention,
+                                  visualDensity: VisualDensity.compact,
                                   onSelected: (v) => setState(() {
                                     _onlyMedicalAttention = v;
                                     if (v) _onlyDocsIncomplete = false;
@@ -422,6 +415,7 @@ class _PracticeDossiersDirectoryPageState
                                 FilterChip(
                                   label: const Text('Saldo aperto'),
                                   selected: _onlyOpenBalance,
+                                  visualDensity: VisualDensity.compact,
                                   onSelected: (v) => setState(
                                     () => _onlyOpenBalance = v,
                                   ),

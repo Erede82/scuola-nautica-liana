@@ -53,13 +53,20 @@ class AccediDaPcPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: _AccediPalette.logoBlue,
         foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         centerTitle: true,
+        toolbarHeight: kLianaAppBarToolbarHeight,
+        titleSpacing: 8,
         leading: IconButton(
           tooltip: 'Torna all’accesso',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        title: const SectionAppBarTitle('Accedi con QR Code', logoHeight: 30),
+        title: const SectionAppBarTitle('Accedi con QR Code'),
+        actions: const [
+          LianaAppBarHomeLogoAction(),
+          SizedBox(width: 4),
+        ],
         shape: const RoundedRectangleBorder(),
       ),
       body: SafeArea(

@@ -171,8 +171,15 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
       appBar: AppBar(
         backgroundColor: AppVisual.logoBlue,
         foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         centerTitle: true,
-        title: const SectionAppBarTitle('Collega un computer', logoHeight: 30),
+        toolbarHeight: kLianaAppBarToolbarHeight,
+        titleSpacing: 8,
+        title: const SectionAppBarTitle('Collega un computer'),
+        actions: const [
+          LianaAppBarHomeLogoAction(),
+          SizedBox(width: 4),
+        ],
         shape: const RoundedRectangleBorder(),
       ),
       body: _accessDenied

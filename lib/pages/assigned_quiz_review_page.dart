@@ -74,8 +74,16 @@ class AssignedQuizReviewPageState extends State<AssignedQuizReviewPage> {
       appBar: AppBar(
         backgroundColor: AppVisual.logoBlue,
         foregroundColor: Colors.white,
-        title: const SectionAppBarTitle('Rivedi risposte', logoHeight: 28),
-        actions: const [StaffPreviewAppBarBadge()],
+        surfaceTintColor: Colors.transparent,
+        toolbarHeight: kLianaAppBarToolbarHeight,
+        titleSpacing: 8,
+        centerTitle: true,
+        title: const SectionAppBarTitle('Rivedi risposte'),
+        actions: const [
+          StaffPreviewAppBarBadge(),
+          LianaAppBarHomeLogoAction(),
+          SizedBox(width: 4),
+        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())

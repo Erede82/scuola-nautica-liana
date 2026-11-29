@@ -49,8 +49,15 @@ class _DeviceLoginQrScannerPageState extends State<DeviceLoginQrScannerPage> {
       appBar: AppBar(
         backgroundColor: AppVisual.logoBlue,
         foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         centerTitle: true,
-        title: const SectionAppBarTitle('Scansiona QR', logoHeight: 30),
+        toolbarHeight: kLianaAppBarToolbarHeight,
+        titleSpacing: 8,
+        title: const SectionAppBarTitle('Scansiona QR'),
+        actions: const [
+          LianaAppBarHomeLogoAction(),
+          SizedBox(width: 4),
+        ],
         shape: const RoundedRectangleBorder(),
       ),
       body: Stack(

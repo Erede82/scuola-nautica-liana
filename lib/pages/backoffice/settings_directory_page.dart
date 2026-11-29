@@ -171,43 +171,16 @@ class _SettingsDirectoryPageState extends State<SettingsDirectoryPage> {
                   ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Impostazioni',
-                          style: textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: BackofficeUiTokens.text,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Parametri gestionali della scuola nautica',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: BackofficeUiTokens.text.withValues(
-                              alpha: 0.72,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
                     child: narrow
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                'Prestazioni preimpostate',
-                                style: textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: BackofficeUiTokens.text,
-                                ),
+                              FilledButton.icon(
+                                onPressed:
+                                    _loading ? null : () => _openForm(),
+                                icon: const Icon(Icons.add_rounded),
+                                label: const Text('Nuova prestazione'),
                               ),
                               const SizedBox(height: 10),
                               Align(
@@ -221,39 +194,18 @@ class _SettingsDirectoryPageState extends State<SettingsDirectoryPage> {
                                   },
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  IconButton.filledTonal(
-                                    onPressed: _loading ? null : _load,
-                                    icon: const Icon(Icons.refresh_rounded),
-                                    tooltip: 'Aggiorna elenco',
-                                  ),
-                                  FilledButton.icon(
-                                    onPressed: _loading
-                                        ? null
-                                        : () => _openForm(),
-                                    icon: const Icon(Icons.add_rounded),
-                                    label: const Text('Nuova prestazione'),
-                                  ),
-                                ],
-                              ),
                             ],
                           )
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  'Prestazioni preimpostate',
-                                  style: textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: BackofficeUiTokens.text,
-                                  ),
-                                ),
+                              FilledButton.icon(
+                                onPressed:
+                                    _loading ? null : () => _openForm(),
+                                icon: const Icon(Icons.add_rounded),
+                                label: const Text('Nuova prestazione'),
                               ),
+                              const Spacer(),
                               FilterChip(
                                 label: const Text('Mostra non attive'),
                                 selected: _showInactive,
@@ -261,18 +213,6 @@ class _SettingsDirectoryPageState extends State<SettingsDirectoryPage> {
                                   setState(() => _showInactive = v);
                                   await _load();
                                 },
-                              ),
-                              const SizedBox(width: 8),
-                              IconButton.filledTonal(
-                                onPressed: _loading ? null : _load,
-                                icon: const Icon(Icons.refresh_rounded),
-                                tooltip: 'Aggiorna elenco',
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton.icon(
-                                onPressed: _loading ? null : () => _openForm(),
-                                icon: const Icon(Icons.add_rounded),
-                                label: const Text('Nuova prestazione'),
                               ),
                             ],
                           ),

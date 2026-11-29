@@ -234,10 +234,17 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
       appBar: AppBar(
         backgroundColor: _primaryColor,
         foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: true,
         shape: const RoundedRectangleBorder(),
-        toolbarHeight: 60,
-        title: const SectionAppBarTitle('Quiz', logoHeight: 34),
-        actions: const [StaffPreviewAppBarBadge()],
+        toolbarHeight: kLianaAppBarToolbarHeight,
+        titleSpacing: 8,
+        title: const SectionAppBarTitle('Quiz'),
+        actions: const [
+          StaffPreviewAppBarBadge(),
+          LianaAppBarHomeLogoAction(),
+          SizedBox(width: 4),
+        ],
       ),
       body: LayoutBuilder(
         builder: (context, c) {

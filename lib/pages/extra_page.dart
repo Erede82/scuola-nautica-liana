@@ -128,8 +128,11 @@ class _ExtraPageState extends State<ExtraPage> {
       appBar: AppBar(
         backgroundColor: _primaryColor,
         foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         centerTitle: true,
-        title: const SectionAppBarTitle('Extra', logoHeight: 30),
+        toolbarHeight: kLianaAppBarToolbarHeight,
+        titleSpacing: 8,
+        title: const SectionAppBarTitle('Extra'),
         shape: const RoundedRectangleBorder(),
         actions: [
           const StaffPreviewAppBarBadge(),
@@ -145,6 +148,8 @@ class _ExtraPageState extends State<ExtraPage> {
                 );
               },
             ),
+          const LianaAppBarHomeLogoAction(),
+          const SizedBox(width: 4),
         ],
       ),
       body: FutureBuilder<_ExtraPageData>(

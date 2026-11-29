@@ -390,8 +390,15 @@ class AssignedQuizPlayerPageState extends State<AssignedQuizPlayerPage> {
               }
             },
           ),
-          title: SectionAppBarTitle(widget.assignment.title, logoHeight: 26),
-          actions: const [StaffPreviewAppBarBadge()],
+          toolbarHeight: kLianaAppBarToolbarHeight,
+          titleSpacing: 8,
+          centerTitle: true,
+          title: SectionAppBarTitle(widget.assignment.title),
+          actions: const [
+            StaffPreviewAppBarBadge(),
+            LianaAppBarHomeLogoAction(),
+            SizedBox(width: 4),
+          ],
         ),
         // Layout allineato al player schede lezione (`quiz_sheet_detail_page`):
         // larghezza piena della viewport, padding orizzontale 16/12, senza maxWidth.

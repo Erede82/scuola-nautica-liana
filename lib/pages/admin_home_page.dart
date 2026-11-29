@@ -13,6 +13,7 @@ import '../widgets/backoffice/backoffice_new_practice_dialog.dart';
 import '../widgets/branded_app_bar_title.dart';
 import '../widgets/liana_drawer_metrics.dart';
 import '../widgets/staff/staff_access_gate.dart';
+import 'accedi_da_pc_page.dart';
 import 'account_hub_page.dart';
 import 'backoffice/accounting_payments_directory_page.dart';
 import 'backoffice/guidance_appointments_directory_page.dart';
@@ -233,10 +234,9 @@ class AdminHomePage extends StatelessWidget {
             backgroundColor: _primaryColor,
             foregroundColor: Colors.white,
             surfaceTintColor: Colors.transparent,
-            centerTitle: false,
-            // Altezza extra: logo ufficiale intero sotto status bar iOS.
-            toolbarHeight: 60,
-            titleSpacing: 4,
+            centerTitle: true,
+            toolbarHeight: kLianaAppBarToolbarHeight,
+            titleSpacing: 8,
             automaticallyImplyLeading: false,
             leading: Builder(
               builder: (context) => IconButton(
@@ -248,8 +248,11 @@ class AdminHomePage extends StatelessWidget {
             ),
             title: const AdminPanelAppBarTitle(
               title: 'Pannello amministrativo',
-              logoHeight: 34,
             ),
+            actions: const [
+              LianaAppBarHomeLogoAction(),
+              SizedBox(width: 4),
+            ],
           ),
           drawer: _AdminDrawer(
             onOpenPlaceholder: (title, message, icon) {
@@ -709,9 +712,9 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
         backgroundColor: AdminHomePage._primaryColor,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        centerTitle: false,
-        titleSpacing: 4,
-        toolbarHeight: 60,
+        centerTitle: true,
+        titleSpacing: 8,
+        toolbarHeight: kLianaAppBarToolbarHeight,
         automaticallyImplyLeading: false,
         leading: Builder(
           builder: (context) => IconButton(
@@ -721,15 +724,13 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
-        title: SectionAppBarTitle(module.title, logoHeight: 34),
+        title: SectionAppBarTitle(module.title),
         actions: [
-          TextButton.icon(
+          LianaAppBarHomeLogoAction(
             key: const ValueKey('admin-module-home'),
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.home_outlined, color: Colors.white, size: 22),
-            label: const Text('Home', style: TextStyle(color: Colors.white)),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
         ],
       ),
       drawer: _AdminDrawer(
@@ -975,10 +976,21 @@ class _AdminDrawer extends StatelessWidget {
                     );
                   },
                 ),
-                // QR admin nascosto: approve Edge solo studente; niente QR
-                // da inquadrare sullo stesso iPhone. QR Login studente resta.
-                // «Computer della scuola» nascosto: pairing/kiosk abbandonati
-                // (QR universale). Pagina e Edge restano in repo, non distrutti.
+                // QR su display PC scuola (challenge per allievo). Approve Edge
+                // solo studente: l’admin non eleva privilegi da questa voce.
+                _DrawerItem(
+                  icon: Icons.qr_code_2_rounded,
+                  label: 'QR Code',
+                  onTap: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    nav.push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AccediDaPcPage(),
+                      ),
+                    );
+                  },
+                ),
                 if (SchoolWorkstationsAdminPage.featureEnabled)
                   _DrawerItem(
                     icon: Icons.computer_rounded,

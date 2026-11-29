@@ -52,8 +52,8 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
 
   /// Solo layout desktop: nasconde la colonna elenco per dare spazio alla scheda.
   bool _listPaneVisible = true;
-  static const Color _listRowBg = Color(0xFFFFFFFF);
-  static const Color _listRowSelectedBg = Color(0xFFE8EEF9);
+  static const Color _listRowBg = AppVisual.ivory;
+  static const Color _listRowSelectedBg = Color(0xFFD9E8F0);
 
   List<StudentProfile>? _profiles;
   Object? _listError;
@@ -571,12 +571,12 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
         : '$total ${total == 1 ? 'allievo registrato' : 'allievi registrati'}';
 
     return ColoredBox(
-      color: SchoolManagementShellPage.card,
+      color: AppVisual.canvas,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -585,10 +585,12 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Allievi',
-                        style: textTheme.titleSmall?.copyWith(
-                          color: SchoolManagementShellPage.textPrimary,
-                          fontWeight: FontWeight.w800,
+                        countLine,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: SchoolManagementShellPage.textPrimary.withValues(
+                            alpha: 0.72,
+                          ),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -606,15 +608,6 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
                             : () => setState(() => _listPaneVisible = false),
                       ),
                   ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  countLine,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: SchoolManagementShellPage.textPrimary.withValues(
-                      alpha: 0.6,
-                    ),
-                  ),
                 ),
                 const SizedBox(height: 8),
                 Row(

@@ -242,10 +242,17 @@ class _LoginPageState extends State<LoginPage> {
         appBar: AppBar(
           backgroundColor: _primaryColor,
           foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
           centerTitle: true,
+          toolbarHeight: kLianaAppBarToolbarHeight,
+          titleSpacing: 8,
           // Key diagnostica sul back standard (comportamento AppBar invariato).
           leading: BackButton(key: _loginBackKey),
-          title: const SectionAppBarTitle('Accedi', logoHeight: 30),
+          title: const SectionAppBarTitle('Accedi'),
+          actions: const [
+            LianaAppBarHomeLogoAction(),
+            SizedBox(width: 4),
+          ],
         ),
         body: Form(
           key: _formKey,

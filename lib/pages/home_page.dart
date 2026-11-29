@@ -12,6 +12,7 @@ import '../services/guida_reminders_loader.dart';
 import '../services/staff_access_service.dart';
 import '../services/student_area_context.dart';
 import '../utils/staff_area_navigation.dart';
+import '../widgets/branded_app_bar_title.dart';
 import '../widgets/dashboard_action_card.dart';
 import '../widgets/liana_drawer_metrics.dart';
 import '../widgets/student_home_sidebar.dart';
@@ -85,8 +86,10 @@ class HomePage extends StatelessWidget {
           appBar: AppBar(
             backgroundColor: _primaryColor,
             foregroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
             centerTitle: true,
-            toolbarHeight: 60,
+            toolbarHeight: kLianaAppBarToolbarHeight,
+            titleSpacing: 8,
             automaticallyImplyLeading: !useFixedSidebar,
             leading: useFixedSidebar
                 ? null
@@ -98,35 +101,11 @@ class HomePage extends StatelessWidget {
                       onPressed: () => Scaffold.of(context).openDrawer(),
                     ),
                   ),
-            title: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Image.asset(
-                      AppBranding.logoMarkWhite,
-                      height: 34,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    AppBranding.inAppName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            title: const SectionAppBarTitle(AppBranding.inAppName),
+            actions: const [
+              LianaAppBarHomeLogoAction(),
+              SizedBox(width: 4),
+            ],
             shape: const RoundedRectangleBorder(),
           ),
           drawer: useFixedSidebar

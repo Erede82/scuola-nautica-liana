@@ -164,8 +164,16 @@ class _GuidaPageState extends State<GuidaPage> {
     return AppBar(
       backgroundColor: _primaryColor,
       foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      centerTitle: true,
+      toolbarHeight: kLianaAppBarToolbarHeight,
+      titleSpacing: 8,
       shape: const RoundedRectangleBorder(),
-      title: const SectionAppBarTitle('Guida', logoHeight: 28),
+      title: const SectionAppBarTitle('Guida'),
+      actions: const [
+        LianaAppBarHomeLogoAction(),
+        SizedBox(width: 4),
+      ],
     );
   }
 
@@ -205,14 +213,6 @@ class _GuidaPageState extends State<GuidaPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: [
-          Text(
-            'Guida: promemoria e archivio',
-            style: textTheme.titleMedium?.copyWith(
-              color: _textPrimaryColor,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
           Text(
             'Istruttore e dettagli sono definiti dalla scuola. '
             'Qui trovi prossime uscite e guide già svolte.',

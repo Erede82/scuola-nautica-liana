@@ -74,11 +74,11 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('390×844: QR Code assente dal drawer admin', (tester) async {
+    testWidgets('390×844: QR Code presente nel drawer admin', (tester) async {
       await _pumpAdmin(tester, const Size(390, 844));
       await tester.tap(find.byTooltip('Apri il menu'));
       await tester.pumpAndSettle();
-      expect(find.text('QR Code'), findsNothing);
+      expect(find.text('QR Code'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
