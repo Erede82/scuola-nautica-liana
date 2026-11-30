@@ -11,6 +11,10 @@ import 'ios_pwa_safe_padding_stub.dart'
 /// Con `black-translucent` e senza cover, Flutter spesso riceve `padding.top=0`
 /// e i titoli AppBar finiscono sotto la status bar. Non reintrodurre cover
 /// (rompe hit-test Capri): iniettiamo solo l'inset mancante in standalone.
+///
+/// Il sentinel CSS in `web/index.html` può essere più basso (solo icone
+/// status): non deve eguagliare questo valore, altrimenti sulla Welcome
+/// compare una banda blu piena sopra la foto.
 abstract final class LianaIosPwaSafePadding {
   static const double minTopInsetPx = 47;
 

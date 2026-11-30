@@ -18,8 +18,8 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <!-- RELEASE.IOS-SENTINEL: niente attributo viewport fit cover (evita doppi inset
-       e disallineamento hit-test su iPhone). Status bar: sentinel 16px in PWA. -->
+  <!-- RELEASE.IOS-SENTINEL: niente fit=cover sul viewport (hit-test iPhone).
+       Sentinel CSS = solo fascia icone status (~28px); inset Flutter resta 47. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Scuola Nautica Liana — area studenti e gestionale.">
   <meta name="theme-color" content="#005E83">
@@ -127,14 +127,16 @@
       background-color: #005E83;
       overflow: hidden;
     }
-    /* RELEASE.IOS-SENTINEL: fascia Navy allineata all'inset PWA (47px) solo iOS standalone. */
+    /* RELEASE.IOS-SENTINEL: Navy solo sotto le icone status (PWA iOS).
+       Non ripetere i 47px di inset Flutter: sulla Welcome la foto non deve
+       restare coperta da una banda blu piena. AppBar dipinge già il proprio blu. */
     #liana-ios-status-sentinel {
       display: none;
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
-      height: 47px;
+      height: 28px;
       background: #005E83;
       pointer-events: none;
       z-index: 9500;
@@ -219,8 +221,8 @@
   </script>
 
   <!--
-    RELEASE.IOS-SENTINEL: Navy 47px per status bar iOS Home Screen
-    (allineato a LianaIosPwaSafePadding.minTopInsetPx).
+    RELEASE.IOS-SENTINEL: Navy ~28px (icone status) su iOS Home Screen.
+    Inset layout Flutter = LianaIosPwaSafePadding.minTopInsetPx (47), separato.
     display:none di default; ON solo iOS + standalone (script sotto).
     z-index 9500 < splash 9999 → Capri intro resta full-screen.
   -->

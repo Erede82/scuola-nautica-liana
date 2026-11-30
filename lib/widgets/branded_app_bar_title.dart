@@ -7,11 +7,15 @@ import '../constants/app_branding.dart';
 import '../theme/app_visual_tokens.dart';
 import '../utils/ios_pwa_safe_padding.dart';
 
-/// Altezza della riga azioni sotto l'inset status.
-const double kLianaAppBarToolbarHeight = 48;
+/// Altezza della riga azioni (toolbar iOS-compatta).
+const double kLianaAppBarToolbarHeight = 44;
 
-/// Riduce il vuoto blu tra icone status e titolo (solo posizione riga chrome).
-const double kLianaAppBarOpticalPullPx = 10;
+/// Quanto la riga titolo sale dentro l'inset status.
+///
+/// **Obbligatorio:** lo stesso valore va sottratto da [lianaAppBar] `toolbarHeight`
+/// (preferredSize). Se si alza solo la riga senza ridurre l'altezza totale,
+/// resta una fascia blu morta sotto il titolo — regressione già vista.
+const double kLianaAppBarOpticalPullPx = 18;
 
 /// Torna alla root dello stack (Home studente / Home admin / Welcome).
 void lianaNavigateToAppHome(BuildContext context) {
@@ -133,9 +137,12 @@ class LianaAppBarHomeLogoAction extends StatelessWidget {
 
 /// AppBar istituzionale con altezza corretta rispetto a [MediaQuery.padding].
 ///
-/// - Fascia blu: solo `padding.top` (SafeArea PWA) + toolbar 48.
-/// - Optical pull: la riga titolo sale di 10px dentro l'inset ampio, senza
-///   ridurre il preferredSize (niente gap beige sotto l'header).
+/// **Critico — niente inset doppio:** `Scaffold(primary: true)` (default) aggiunge
+/// già `padding.top` allo slot AppBar. Quindi [PreferredSize.preferredSize] deve
+/// essere solo `toolbar − pull`, non `inset + toolbar`. Se si reintroduce l'inset
+/// nel preferredSize torna la fascia blu eccessiva (regressione).
+///
+/// - Chrome interno: altezza `inset + toolbar − pull`, riga titolo a `inset − pull`.
 /// - Titolo centrato sulla larghezza schermo (Stack), non sullo spazio residuo.
 PreferredSizeWidget lianaAppBar({
   required BuildContext context,
@@ -149,32 +156,38 @@ PreferredSizeWidget lianaAppBar({
   Key? key,
 }) {
   final rawTop = MediaQuery.paddingOf(context).top;
-  final height = rawTop + kLianaAppBarToolbarHeight;
-  // AppBar reale (primary:false): preferredSize = toolbarHeight, utile ai test
-  // e allo Scaffold; il layout interno gestisce inset + optical pull.
-  return AppBar(
-    key: key,
-    primary: false,
-    toolbarHeight: height,
-    backgroundColor: AppVisual.logoBlue,
-    foregroundColor: Colors.white,
-    surfaceTintColor: Colors.transparent,
-    elevation: 0,
-    scrolledUnderElevation: 0,
-    automaticallyImplyLeading: false,
-    titleSpacing: 0,
-    centerTitle: true,
-    title: const SizedBox.shrink(),
-    flexibleSpace: _LianaAppBarChrome(
-      rawTop: rawTop,
-      height: height,
-      title: title,
-      leading: leading,
-      actions: actions,
-      showHomeLogo: showHomeLogo,
-      automaticallyImplyLeading: automaticallyImplyLeading,
-      homeLogoOnPressed: homeLogoOnPressed,
-      homeLogoKey: homeLogoKey,
+  final pull = rawTop >= 40 ? kLianaAppBarOpticalPullPx : 0.0;
+  // Altezza dipinta (status + toolbar compatta, senza banda morta sotto).
+  final chromeHeight = rawTop + kLianaAppBarToolbarHeight - pull;
+  // Cosa comunica allo Scaffold: SOLO toolbar−pull (Scaffold somma padding.top).
+  final scaffoldToolbarHeight = kLianaAppBarToolbarHeight - pull;
+
+  return PreferredSize(
+    preferredSize: Size.fromHeight(scaffoldToolbarHeight),
+    child: AppBar(
+      key: key,
+      primary: false,
+      toolbarHeight: chromeHeight,
+      backgroundColor: AppVisual.logoBlue,
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      automaticallyImplyLeading: false,
+      titleSpacing: 0,
+      centerTitle: true,
+      title: const SizedBox.shrink(),
+      flexibleSpace: _LianaAppBarChrome(
+        rawTop: rawTop,
+        height: chromeHeight,
+        title: title,
+        leading: leading,
+        actions: actions,
+        showHomeLogo: showHomeLogo,
+        automaticallyImplyLeading: automaticallyImplyLeading,
+        homeLogoOnPressed: homeLogoOnPressed,
+        homeLogoKey: homeLogoKey,
+      ),
     ),
   );
 }
@@ -204,10 +217,14 @@ class _LianaAppBarChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Tirare su la riga azioni dentro l'inset, senza tagliare l'altezza totale.
+    // Stesso pull già scalato da [height]: riga a filo basso dell'inset utile.
     final rowTop = rawTop >= 40
         ? math.max(0.0, rawTop - kLianaAppBarOpticalPullPx)
         : rawTop;
+    assert(
+      (height - rowTop - kLianaAppBarToolbarHeight).abs() < 0.5,
+      'preferredSize e rowTop devono combaciare (niente blu morto sotto toolbar)',
+    );
 
     final implyLeading =
         automaticallyImplyLeading &&
@@ -283,6 +300,11 @@ class _LianaAppBarChrome extends StatelessWidget {
 void _assertPaddingConstAligned() {
   assert(
     LianaIosPwaSafePadding.minTopInsetPx == 47,
-    'Sentinel CSS e optical pull devono restare allineati a minTopInsetPx',
+    'Inset layout PWA resta 47; il sentinel CSS può essere più basso (solo status).',
+  );
+  assert(
+    kLianaAppBarOpticalPullPx > 0 &&
+        kLianaAppBarOpticalPullPx < kLianaAppBarToolbarHeight,
+    'Optical pull deve essere >0 e < toolbar (shrink preferredSize, no clip)',
   );
 }

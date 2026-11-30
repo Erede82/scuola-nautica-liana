@@ -101,11 +101,15 @@ void main() {
       final logo = tester.getRect(
         find.descendant(of: find.byType(AppBar), matching: find.byType(Image)),
       );
-      expect(logo.top, greaterThanOrEqualTo(topInset));
+      // Optical pull: logo sale dentro l'inset ma resta sotto la fascia status (~20).
+      expect(logo.top, greaterThanOrEqualTo(topInset - 18));
+      expect(logo.top, greaterThanOrEqualTo(20));
       expect(logo.bottom, lessThanOrEqualTo(bar.bottom));
       expect(logo.left, greaterThanOrEqualTo(bar.left));
       expect(logo.right, lessThanOrEqualTo(bar.right));
-      expect(logo.height, 32);
+      expect(logo.height, 26);
+      // preferredSize compatto: inset + 44 − pull 18.
+      expect(bar.height, closeTo(topInset + 44 - 18, 0.5));
       expect(find.text('Pannello amministrativo'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

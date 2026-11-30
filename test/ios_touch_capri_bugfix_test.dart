@@ -44,8 +44,11 @@ void main() {
     expect(adminSrc.contains('top: false'), isTrue);
     expect(adminSrc.contains('SafeArea('), isTrue);
     expect(adminSrc.contains('lianaAppBar('), isTrue);
-    expect(brandedSrc, contains('kLianaAppBarToolbarHeight = 48'));
-    expect(brandedSrc, contains('kLianaAppBarOpticalPullPx'));
+    expect(brandedSrc, contains('kLianaAppBarToolbarHeight = 44'));
+    expect(brandedSrc, contains('kLianaAppBarOpticalPullPx = 18'));
+    // Anti-regressione: preferredSize = solo toolbar−pull (Scaffold somma inset).
+    expect(brandedSrc, contains('scaffoldToolbarHeight'));
+    expect(brandedSrc, contains('niente inset doppio'));
   });
 
   test('branded title: testo ellipsis + logo Home a destra (no clip paint)', () {

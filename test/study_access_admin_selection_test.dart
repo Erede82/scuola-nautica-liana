@@ -714,10 +714,12 @@ void main() {
             matching: find.byType(Image),
           ),
         );
-        expect(logo.top, greaterThanOrEqualTo(47), reason: '$size');
+        // Optical pull: logo dentro l'inset ma sotto la fascia status.
+        expect(logo.top, greaterThanOrEqualTo(47 - 18), reason: '$size');
+        expect(logo.top, greaterThanOrEqualTo(20), reason: '$size');
         expect(logo.bottom, lessThanOrEqualTo(bar.bottom), reason: '$size');
         expect(logo.right, lessThanOrEqualTo(bar.right), reason: '$size');
-        expect(logo.height, 32, reason: '$size');
+        expect(logo.height, 26, reason: '$size');
         expect(find.text('Accessi studio'), findsOneWidget, reason: '$size');
         expect(tester.takeException(), isNull, reason: '$size');
       }
