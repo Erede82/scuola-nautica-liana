@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../constants/app_branding.dart';
@@ -821,27 +823,27 @@ class _AdminDrawer extends StatelessWidget {
         children: [
           ColoredBox(
             color: _primaryColor,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                // Testata drawer asciutta: meno padding sopra/sotto, logo più basso.
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        child: FittedBox(
+            // Niente SafeArea pieno: lasciava ~47px di blu vuoto sopra il logo.
+            // Padding top = inset − optical pull (come AppBar), blu sotto status.
+            child: Builder(
+              builder: (context) {
+                final topInset = MediaQuery.paddingOf(context).top;
+                final contentTop = topInset >= 40
+                    ? math.max(12.0, topInset - kLianaAppBarOpticalPullPx) + 2
+                    : (topInset > 0 ? topInset + 4 : 8.0);
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(14, contentTop, 14, 8),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Image.asset(
                             AppBranding.logoMarkWhite,
-                            height: 34,
-                            width: 34,
+                            height: 30,
+                            width: 30,
                             fit: BoxFit.contain,
                             alignment: Alignment.center,
                             filterQuality: FilterQuality.high,
@@ -849,38 +851,38 @@ class _AdminDrawer extends StatelessWidget {
                                 const SizedBox.shrink(),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Area amministrativa',
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleSmall?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.15,
-                          height: 1.15,
+                        const SizedBox(height: 3),
+                        Text(
+                          'Area amministrativa',
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.15,
+                            height: 1.1,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        AppBranding.inAppName,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        softWrap: true,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.92),
-                          fontWeight: FontWeight.w600,
-                          height: 1.15,
-                          fontSize: 12,
+                        const SizedBox(height: 1),
+                        Text(
+                          AppBranding.inAppName,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          softWrap: true,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.92),
+                            fontWeight: FontWeight.w600,
+                            height: 1.1,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
           Divider(

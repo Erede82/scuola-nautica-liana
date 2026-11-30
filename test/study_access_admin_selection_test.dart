@@ -715,8 +715,8 @@ void main() {
           ),
         );
         // Optical pull: logo dentro l'inset ma sotto la fascia status.
-        expect(logo.top, greaterThanOrEqualTo(47 - 22), reason: '$size');
-        expect(logo.top, greaterThanOrEqualTo(20), reason: '$size');
+        expect(logo.top, greaterThanOrEqualTo(47 - 26), reason: '$size');
+        expect(logo.top, greaterThanOrEqualTo(18), reason: '$size');
         expect(logo.bottom, lessThanOrEqualTo(bar.bottom), reason: '$size');
         expect(logo.right, lessThanOrEqualTo(bar.right), reason: '$size');
         expect(logo.height, 26, reason: '$size');

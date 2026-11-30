@@ -15,7 +15,7 @@ const double kLianaAppBarToolbarHeight = 44;
 /// **Obbligatorio:** lo stesso valore va sottratto dal preferredSize esposto allo
 /// Scaffold (`toolbar − pull`). Non reintrodurre l'inset nel preferredSize
 /// (doppio conteggio) e non alzare solo la riga senza shrink (blu morto sotto).
-const double kLianaAppBarOpticalPullPx = 22;
+const double kLianaAppBarOpticalPullPx = 26;
 
 /// Torna alla root dello stack (Home studente / Home admin / Welcome).
 void lianaNavigateToAppHome(BuildContext context) {

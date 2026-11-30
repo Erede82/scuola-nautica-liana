@@ -31,7 +31,11 @@ Future<void> _pumpAdmin(WidgetTester tester, Size viewport) async {
   });
   await tester.pumpWidget(
     MediaQuery(
-      data: MediaQueryData(size: viewport),
+      data: MediaQueryData(
+        size: viewport,
+        // iPhone PWA: inset top tipico (sentinel/layout 47).
+        padding: const EdgeInsets.only(top: 47, bottom: 34),
+      ),
       child: const MaterialApp(home: AdminHomePage()),
     ),
   );
@@ -66,6 +70,15 @@ void main() {
         expect(find.textContaining('Scuola Nautica'), findsWidgets);
         expect(find.text('QR Code'), findsOneWidget);
         expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);
+        // Header drawer: logo salito nell'inset (niente banda blu vuota da SafeArea).
+        final drawerLogo = tester.getRect(
+          find.descendant(
+            of: find.byType(Drawer),
+            matching: find.byType(Image),
+          ).first,
+        );
+        expect(drawerLogo.top, lessThan(47), reason: '${size.width}');
+        expect(drawerLogo.top, greaterThanOrEqualTo(12), reason: '${size.width}');
         expect(tester.takeException(), isNull);
       });
     }
