@@ -153,6 +153,10 @@ PreferredSizeWidget lianaAppBar({
   bool automaticallyImplyLeading = true,
   VoidCallback? homeLogoOnPressed,
   Key? homeLogoKey,
+  /// Freccia modulo precedente (dopo hamburger), es. admin.
+  Widget? moduleNavPrev,
+  /// Freccia modulo successivo (prima del logo Home), es. admin.
+  Widget? moduleNavNext,
   Key? key,
 }) {
   final rawTop = MediaQuery.paddingOf(context).top;
@@ -187,6 +191,8 @@ PreferredSizeWidget lianaAppBar({
         automaticallyImplyLeading: automaticallyImplyLeading,
         homeLogoOnPressed: homeLogoOnPressed,
         homeLogoKey: homeLogoKey,
+        moduleNavPrev: moduleNavPrev,
+        moduleNavNext: moduleNavNext,
       ),
     ),
   );
@@ -203,6 +209,8 @@ class _LianaAppBarChrome extends StatelessWidget {
     this.actions,
     this.homeLogoOnPressed,
     this.homeLogoKey,
+    this.moduleNavPrev,
+    this.moduleNavNext,
   });
 
   final double rawTop;
@@ -214,6 +222,11 @@ class _LianaAppBarChrome extends StatelessWidget {
   final bool automaticallyImplyLeading;
   final VoidCallback? homeLogoOnPressed;
   final Key? homeLogoKey;
+  final Widget? moduleNavPrev;
+  final Widget? moduleNavNext;
+
+  static const double _sideSlot = 48;
+  static const double _navSlot = 40;
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +247,21 @@ class _LianaAppBarChrome extends StatelessWidget {
         leading ??
         (implyLeading ? const BackButton(color: Colors.white) : null);
 
+    final hasModuleNav = moduleNavPrev != null || moduleNavNext != null;
+    final leftWidth =
+        _sideSlot + (moduleNavPrev != null ? _navSlot : 0.0);
+    final rightWidth =
+        (moduleNavNext != null ? _navSlot : 0.0) +
+        (showHomeLogo ? _sideSlot : 0.0) +
+        ((actions?.length ?? 0) * 40.0) +
+        4.0;
+    final titleInset = hasModuleNav
+        ? math.max(leftWidth, rightWidth) + 4
+        : 52.0;
+
     final trailing = <Widget>[
+      if (moduleNavNext != null)
+        SizedBox(width: _navSlot, child: Center(child: moduleNavNext)),
       ...?actions,
       if (showHomeLogo)
         LianaAppBarHomeLogoAction(
@@ -267,16 +294,28 @@ class _LianaAppBarChrome extends StatelessWidget {
                   alignment: Alignment.center,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 52),
+                      padding: EdgeInsets.symmetric(horizontal: titleInset),
                       child: SectionAppBarTitle(title),
                     ),
                     Row(
                       children: [
                         SizedBox(
-                          width: 48,
-                          child: leadingWidget != null
-                              ? Center(child: leadingWidget)
-                              : null,
+                          width: leftWidth,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: _sideSlot,
+                                child: leadingWidget != null
+                                    ? Center(child: leadingWidget)
+                                    : null,
+                              ),
+                              if (moduleNavPrev != null)
+                                SizedBox(
+                                  width: _navSlot,
+                                  child: Center(child: moduleNavPrev),
+                                ),
+                            ],
+                          ),
                         ),
                         const Spacer(),
                         Row(

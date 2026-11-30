@@ -33,21 +33,8 @@ Future<void> _pumpAdmin(WidgetTester tester, Size viewport) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _goToLastModuleViaArrows(WidgetTester tester) async {
-  // Mobile 1 colonna: carosello con frecce sx/dx.
-  expect(find.byKey(const ValueKey('admin-modules-next')), findsOneWidget);
-  expect(find.byKey(const ValueKey('admin-modules-prev')), findsOneWidget);
-  for (var i = 0; i < 12; i++) {
-    if (find.text('Impostazioni').evaluate().isNotEmpty) break;
-    await tester.tap(find.byKey(const ValueKey('admin-modules-next')));
-    await tester.pumpAndSettle();
-  }
-  expect(find.text('Impostazioni'), findsOneWidget);
-  expect(find.byKey(const ValueKey('admin-module-settings')), findsOneWidget);
-}
-
 Future<void> _scrollLastModuleIntoView(WidgetTester tester) async {
-  // Griglia ≥2 colonne: scroll verticale fino a Impostazioni.
+  // Elenco verticale / griglia: scroll fino a Impostazioni.
   final last = find.text('Impostazioni');
   await tester.scrollUntilVisible(
     last,
@@ -73,21 +60,45 @@ void main() {
           expect(find.text('Allievi'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
-          await _goToLastModuleViaArrows(tester);
+          await _scrollLastModuleIntoView(tester);
           expect(tester.takeException(), isNull);
         },
       );
     }
 
-    testWidgets('mobile 390: frecce moduli avanti/indietro', (tester) async {
+    testWidgets('mobile 390: elenco card senza carosello home', (tester) async {
       await _pumpAdmin(tester, const Size(390, 844));
       expect(find.text('Allievi'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('admin-modules-next')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('admin-modules-next')), findsNothing);
+      expect(find.byKey(const ValueKey('admin-modules-prev')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Pratiche'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Pratiche'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('admin-modules-prev')));
+      await _scrollLastModuleIntoView(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('mobile 390: frecce AppBar tra moduli', (tester) async {
+      await _pumpAdmin(tester, const Size(390, 844));
+      await tester.tap(find.text('Allievi').first);
       await tester.pumpAndSettle();
-      expect(find.text('Allievi'), findsOneWidget);
+      expect(find.byKey(const ValueKey('admin-module-nav-next')), findsOneWidget);
+      expect(find.byKey(const ValueKey('admin-module-nav-prev')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('admin-module-nav-next')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Pratiche')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('admin-module-nav-prev')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Allievi')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 

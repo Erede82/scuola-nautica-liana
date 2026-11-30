@@ -387,48 +387,37 @@ class AdminHomePage extends StatelessWidget {
                               0,
                               gridBottomPad,
                             ),
-                            sliver: isNarrow
-                                ? SliverToBoxAdapter(
-                                    child: _NarrowModulesCarousel(
-                                      modules: _managementModules,
-                                      cardExtent: moduleExtent,
-                                      onOpen: (kind) =>
-                                          _openManagementModule(context, kind),
-                                    ),
-                                  )
-                                : SliverGrid(
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: moduleColumns,
-                                          mainAxisSpacing: _moduleGridSpacing,
-                                          crossAxisSpacing: _moduleGridSpacing,
-                                          mainAxisExtent: moduleExtent,
-                                        ),
-                                    delegate: SliverChildBuilderDelegate((
-                                      context,
-                                      index,
-                                    ) {
-                                      final module =
-                                          _managementModules[index];
-                                      return KeyedSubtree(
-                                        key: ValueKey<String>(
-                                          'admin-module-${module.kind.name}',
-                                        ),
-                                        child: _ManagementModuleCard(
-                                          module: module,
-                                          tallDesktop:
-                                              isDesktopGrid &&
-                                              moduleExtent >= 200 &&
-                                              viewportWidth >= 1200,
-                                          onTap: () =>
-                                              _openManagementModule(
-                                            context,
-                                            module.kind,
-                                          ),
-                                        ),
-                                      );
-                                    }, childCount: _managementModules.length),
+                            sliver: SliverGrid(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: moduleColumns,
+                                    mainAxisSpacing: _moduleGridSpacing,
+                                    crossAxisSpacing: _moduleGridSpacing,
+                                    mainAxisExtent: moduleExtent,
                                   ),
+                              delegate: SliverChildBuilderDelegate((
+                                context,
+                                index,
+                              ) {
+                                final module = _managementModules[index];
+                                return KeyedSubtree(
+                                  key: ValueKey<String>(
+                                    'admin-module-${module.kind.name}',
+                                  ),
+                                  child: _ManagementModuleCard(
+                                    module: module,
+                                    tallDesktop:
+                                        isDesktopGrid &&
+                                        moduleExtent >= 200 &&
+                                        viewportWidth >= 1200,
+                                    onTap: () => _openManagementModule(
+                                      context,
+                                      module.kind,
+                                    ),
+                                  ),
+                                );
+                              }, childCount: _managementModules.length),
+                            ),
                           ),
                         ],
                       ),
@@ -550,111 +539,6 @@ const List<_ManagementModule> _managementModules = [
 
 _ManagementModule _moduleByKind(_ManagementModuleKind kind) {
   return _managementModules.firstWhere((module) => module.kind == kind);
-}
-
-/// Carosello moduli su viewport a 1 colonna (iPhone): frecce sx/dx + swipe.
-class _NarrowModulesCarousel extends StatefulWidget {
-  const _NarrowModulesCarousel({
-    required this.modules,
-    required this.cardExtent,
-    required this.onOpen,
-  });
-
-  final List<_ManagementModule> modules;
-  final double cardExtent;
-  final void Function(_ManagementModuleKind kind) onOpen;
-
-  @override
-  State<_NarrowModulesCarousel> createState() => _NarrowModulesCarouselState();
-}
-
-class _NarrowModulesCarouselState extends State<_NarrowModulesCarousel> {
-  late final PageController _pageController;
-  int _index = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _goTo(int index) {
-    if (index < 0 || index >= widget.modules.length) return;
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final total = widget.modules.length;
-    final canPrev = _index > 0;
-    final canNext = _index < total - 1;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: widget.cardExtent,
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: total,
-            onPageChanged: (i) => setState(() => _index = i),
-            itemBuilder: (context, index) {
-              final module = widget.modules[index];
-              return KeyedSubtree(
-                key: ValueKey<String>('admin-module-${module.kind.name}'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: _ManagementModuleCard(
-                    module: module,
-                    onTap: () => widget.onOpen(module.kind),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            IconButton(
-              key: const ValueKey('admin-modules-prev'),
-              tooltip: 'Modulo precedente',
-              onPressed: canPrev ? () => _goTo(_index - 1) : null,
-              icon: const Icon(Icons.chevron_left_rounded),
-              color: AppVisual.logoBlue,
-            ),
-            Expanded(
-              child: Text(
-                '${_index + 1} / $total',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: AppVisual.inkMuted,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('admin-modules-next'),
-              tooltip: 'Modulo successivo',
-              onPressed: canNext ? () => _goTo(_index + 1) : null,
-              icon: const Icon(Icons.chevron_right_rounded),
-              color: AppVisual.logoBlue,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 }
 
 class _ManagementModuleCard extends StatelessWidget {
@@ -791,10 +675,29 @@ class _ManagementModulePage extends StatefulWidget {
 }
 
 class _ManagementModulePageState extends State<_ManagementModulePage> {
-  late final _ManagementModuleKind _activeModule = widget.initialModule;
+  late _ManagementModuleKind _activeModule;
   final GlobalKey<SchoolManagementShellPageState> _studentsShellKey =
       GlobalKey<SchoolManagementShellPageState>();
   StudentId? _shellBootstrapStudentId;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeModule = widget.initialModule;
+    _shellBootstrapStudentId = widget.initialOpenStudentId;
+  }
+
+  int get _moduleIndex =>
+      _managementModules.indexWhere((m) => m.kind == _activeModule);
+
+  void _goToModuleIndex(int index) {
+    if (index < 0 || index >= _managementModules.length) return;
+    setState(() {
+      _activeModule = _managementModules[index].kind;
+      // Bootstrap allievo solo all'ingresso iniziale; cambio modulo = reset.
+      _shellBootstrapStudentId = null;
+    });
+  }
 
   Future<void> _openStudent360(
     StudentId studentId, {
@@ -813,6 +716,10 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
   @override
   Widget build(BuildContext context) {
     final module = _moduleByKind(_activeModule);
+    final index = _moduleIndex;
+    final canPrev = index > 0;
+    final canNext = index >= 0 && index < _managementModules.length - 1;
+
     return Scaffold(
       backgroundColor: AppVisual.canvas,
       appBar: lianaAppBar(
@@ -825,6 +732,28 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
             color: Colors.white,
             tooltip: 'Apri il menu',
             onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        moduleNavPrev: IconButton(
+          key: const ValueKey('admin-module-nav-prev'),
+          tooltip: 'Modulo precedente',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+          onPressed: canPrev ? () => _goToModuleIndex(index - 1) : null,
+          icon: Icon(
+            Icons.chevron_left_rounded,
+            color: Colors.white.withValues(alpha: canPrev ? 1 : 0.35),
+          ),
+        ),
+        moduleNavNext: IconButton(
+          key: const ValueKey('admin-module-nav-next'),
+          tooltip: 'Modulo successivo',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+          onPressed: canNext ? () => _goToModuleIndex(index + 1) : null,
+          icon: Icon(
+            Icons.chevron_right_rounded,
+            color: Colors.white.withValues(alpha: canNext ? 1 : 0.35),
           ),
         ),
         homeLogoKey: const ValueKey('admin-module-home'),
@@ -845,7 +774,7 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
           );
         },
       ),
-      // Barra moduli orizzontale rimossa: sezioni da drawer / Home.
+      // Frecce moduli nell'AppBar; sezioni anche da drawer / Home.
       body: _buildModuleContent(module),
     );
   }
@@ -859,8 +788,7 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
           child: SchoolManagementShellPage(
             key: _studentsShellKey,
             embedded: true,
-            bootstrapSelectStudentId:
-                _shellBootstrapStudentId ?? widget.initialOpenStudentId,
+            bootstrapSelectStudentId: _shellBootstrapStudentId,
           ),
         );
       case _ManagementModuleKind.studyAccess:
