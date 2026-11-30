@@ -12,10 +12,10 @@ const double kLianaAppBarToolbarHeight = 44;
 
 /// Quanto la riga titolo sale dentro l'inset status.
 ///
-/// **Obbligatorio:** lo stesso valore va sottratto da [lianaAppBar] `toolbarHeight`
-/// (preferredSize). Se si alza solo la riga senza ridurre l'altezza totale,
-/// resta una fascia blu morta sotto il titolo — regressione già vista.
-const double kLianaAppBarOpticalPullPx = 18;
+/// **Obbligatorio:** lo stesso valore va sottratto dal preferredSize esposto allo
+/// Scaffold (`toolbar − pull`). Non reintrodurre l'inset nel preferredSize
+/// (doppio conteggio) e non alzare solo la riga senza shrink (blu morto sotto).
+const double kLianaAppBarOpticalPullPx = 22;
 
 /// Torna alla root dello stack (Home studente / Home admin / Welcome).
 void lianaNavigateToAppHome(BuildContext context) {

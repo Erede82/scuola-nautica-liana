@@ -824,7 +824,8 @@ class _AdminDrawer extends StatelessWidget {
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                // Testata drawer asciutta: meno padding sopra/sotto, logo più basso.
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
                 child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -832,15 +833,15 @@ class _AdminDrawer extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 8,
+                          horizontal: 4,
+                          vertical: 2,
                         ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Image.asset(
                             AppBranding.logoMarkWhite,
-                            height: 44,
-                            width: 44,
+                            height: 34,
+                            width: 34,
                             fit: BoxFit.contain,
                             alignment: Alignment.center,
                             filterQuality: FilterQuality.high,
@@ -849,19 +850,20 @@ class _AdminDrawer extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 4),
                       Text(
                         'Area amministrativa',
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleMedium?.copyWith(
+                        style: textTheme.titleSmall?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: 0.2,
+                          letterSpacing: 0.15,
+                          height: 1.15,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 2),
                       Text(
                         AppBranding.inAppName,
                         textAlign: TextAlign.center,
@@ -871,6 +873,8 @@ class _AdminDrawer extends StatelessWidget {
                         style: textTheme.bodySmall?.copyWith(
                           color: Colors.white.withValues(alpha: 0.92),
                           fontWeight: FontWeight.w600,
+                          height: 1.15,
+                          fontSize: 12,
                         ),
                       ),
                     ],

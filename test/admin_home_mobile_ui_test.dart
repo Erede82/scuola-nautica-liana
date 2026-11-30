@@ -102,14 +102,14 @@ void main() {
         find.descendant(of: find.byType(AppBar), matching: find.byType(Image)),
       );
       // Optical pull: logo sale dentro l'inset ma resta sotto la fascia status (~20).
-      expect(logo.top, greaterThanOrEqualTo(topInset - 18));
+      expect(logo.top, greaterThanOrEqualTo(topInset - 22));
       expect(logo.top, greaterThanOrEqualTo(20));
       expect(logo.bottom, lessThanOrEqualTo(bar.bottom));
       expect(logo.left, greaterThanOrEqualTo(bar.left));
       expect(logo.right, lessThanOrEqualTo(bar.right));
       expect(logo.height, 26);
-      // preferredSize compatto: inset + 44 − pull 18.
-      expect(bar.height, closeTo(topInset + 44 - 18, 0.5));
+      // Chrome dipinto: inset + 44 − pull 22 (Scaffold non raddoppia inset).
+      expect(bar.height, closeTo(topInset + 44 - 22, 0.5));
       expect(find.text('Pannello amministrativo'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
