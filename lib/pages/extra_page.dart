@@ -125,15 +125,9 @@ class _ExtraPageState extends State<ExtraPage> {
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        title: const SectionAppBarTitle('Extra'),
-        shape: const RoundedRectangleBorder(),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Extra',
         actions: [
           const StaffPreviewAppBarBadge(),
           if (studentSession.value?.studentId != null &&
@@ -148,8 +142,6 @@ class _ExtraPageState extends State<ExtraPage> {
                 );
               },
             ),
-          const LianaAppBarHomeLogoAction(),
-          const SizedBox(width: 4),
         ],
       ),
       body: FutureBuilder<_ExtraPageData>(

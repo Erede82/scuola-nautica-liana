@@ -11,6 +11,7 @@ import '../repositories/practice_cycle_repository.dart';
 import '../repositories/student_quiz_repository.dart';
 import 'lesson_quiz_list_page.dart';
 import '../widgets/app_empty_state.dart';
+import '../widgets/branded_app_bar_title.dart';
 import '../widgets/staff_preview_app_bar_badge.dart';
 import '../theme/app_visual_tokens.dart';
 
@@ -157,11 +158,9 @@ class _LessonListPageState extends State<LessonListPage> {
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
-        title: const Text('Lezioni e schede'),
-        centerTitle: false,
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Lezioni e schede',
         actions: const [StaffPreviewAppBarBadge()],
       ),
       body: _loading

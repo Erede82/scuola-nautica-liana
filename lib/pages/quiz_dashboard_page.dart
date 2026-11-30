@@ -231,20 +231,10 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        shape: const RoundedRectangleBorder(),
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        title: const SectionAppBarTitle('Quiz'),
-        actions: const [
-          StaffPreviewAppBarBadge(),
-          LianaAppBarHomeLogoAction(),
-          SizedBox(width: 4),
-        ],
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Quiz',
+        actions: const [StaffPreviewAppBarBadge()],
       ),
       body: LayoutBuilder(
         builder: (context, c) {

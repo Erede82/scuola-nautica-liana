@@ -376,13 +376,13 @@ class AssignedQuizPlayerPageState extends State<AssignedQuizPlayerPage> {
         onPrevious: canGoPrevious ? () => setState(() => _index -= 1) : null,
         child: Scaffold(
         backgroundColor: AppVisual.canvas,
-        appBar: AppBar(
-          backgroundColor: AppVisual.logoBlue,
-          foregroundColor: Colors.white,
+        appBar: lianaAppBar(
+          context: context,
+          title: widget.assignment.title,
           automaticallyImplyLeading: false,
           leading: IconButton(
             tooltip: 'Esci dal quiz',
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
             onPressed: () async {
               final leave = await _onWillPop();
               if (leave && context.mounted) {
@@ -390,15 +390,7 @@ class AssignedQuizPlayerPageState extends State<AssignedQuizPlayerPage> {
               }
             },
           ),
-          toolbarHeight: kLianaAppBarToolbarHeight,
-          titleSpacing: 8,
-          centerTitle: true,
-          title: SectionAppBarTitle(widget.assignment.title),
-          actions: const [
-            StaffPreviewAppBarBadge(),
-            LianaAppBarHomeLogoAction(),
-            SizedBox(width: 4),
-          ],
+          actions: const [StaffPreviewAppBarBadge()],
         ),
         // Layout allineato al player schede lezione (`quiz_sheet_detail_page`):
         // larghezza piena della viewport, padding orizzontale 16/12, senza maxWidth.

@@ -239,20 +239,11 @@ class _LoginPageState extends State<LoginPage> {
       onKeyEvent: _onLoginKeyEvent,
       child: Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          centerTitle: true,
-          toolbarHeight: kLianaAppBarToolbarHeight,
-          titleSpacing: 8,
-          // Key diagnostica sul back standard (comportamento AppBar invariato).
-          leading: BackButton(key: _loginBackKey),
-          title: const SectionAppBarTitle('Accedi'),
-          actions: const [
-            LianaAppBarHomeLogoAction(),
-            SizedBox(width: 4),
-          ],
+        appBar: lianaAppBar(
+          context: context,
+          title: 'Accedi',
+          automaticallyImplyLeading: false,
+          leading: BackButton(key: _loginBackKey, color: Colors.white),
         ),
         body: Form(
           key: _formKey,

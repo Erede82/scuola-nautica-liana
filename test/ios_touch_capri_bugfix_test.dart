@@ -43,8 +43,9 @@ void main() {
   test('AdminHome: SafeArea top:false sotto AppBar (no doppio inset)', () {
     expect(adminSrc.contains('top: false'), isTrue);
     expect(adminSrc.contains('SafeArea('), isTrue);
-    expect(adminSrc.contains('kLianaAppBarToolbarHeight'), isTrue);
-    expect(brandedSrc, contains('kLianaAppBarToolbarHeight = 52'));
+    expect(adminSrc.contains('lianaAppBar('), isTrue);
+    expect(brandedSrc, contains('kLianaAppBarToolbarHeight = 48'));
+    expect(brandedSrc, contains('kLianaAppBarOpticalPullPx'));
   });
 
   test('branded title: testo ellipsis + logo Home a destra (no clip paint)', () {
@@ -52,6 +53,7 @@ void main() {
     expect(brandedSrc, isNot(contains('TextOverflow.visible')));
     expect(brandedSrc, contains('LianaAppBarHomeLogoAction'));
     expect(brandedSrc, contains('lianaNavigateToAppHome'));
+    expect(brandedSrc, contains('lianaAppBar('));
   });
 
   test('SchoolPcSessionChrome senza ListenableBuilder globale', () {

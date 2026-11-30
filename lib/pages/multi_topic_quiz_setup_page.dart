@@ -20,6 +20,7 @@ import '../repositories/student_quiz_repository.dart';
 import '../repositories/study_access_repository.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/app_empty_state.dart';
+import '../widgets/branded_app_bar_title.dart';
 import '../widgets/staff_preview_app_bar_badge.dart';
 import 'multi_topic_quiz_history_page.dart';
 import 'multi_topic_quiz_player_page.dart';
@@ -571,11 +572,9 @@ class _MultiTopicQuizSetupPageState extends State<MultiTopicQuizSetupPage> {
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
-        title: const Text('Multischede argomento'),
-        centerTitle: true,
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Multischede argomento',
         actions: [
           if (isMultiTopicCategorySupported(widget.categoryId))
             IconButton(

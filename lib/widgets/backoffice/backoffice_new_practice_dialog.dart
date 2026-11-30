@@ -918,10 +918,10 @@ class _BackofficeNewPracticeDialogBodyState
               ? _parseManualRegistryInput().number
               : null,
           registryAssignReason: _historicalImport
-              ? 'Inserimento pratica storica ${_registryYear}'
+              ? 'Inserimento pratica storica $_registryYear'
               : (_effectiveRegistryAssignMode ==
                         PracticeRegistryAssignMode.manual
-                    ? 'Assegnazione manuale registro ${_registryYear}'
+                    ? 'Assegnazione manuale registro $_registryYear'
                     : null),
           registryConfirmationStatus: _canAssignRegistryForSubmit
               ? _registryConfirmationStatus

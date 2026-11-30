@@ -519,24 +519,13 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
       backgroundColor: StudyAccessAdminPage._backgroundColor,
       appBar: widget.embedded
           ? null
-          : AppBar(
-              backgroundColor: StudyAccessAdminPage._primaryColor,
-              foregroundColor: Colors.white,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              centerTitle: true,
-              titleSpacing: 8,
-              toolbarHeight: kLianaAppBarToolbarHeight,
-              title: const SectionAppBarTitle('Accessi studio'),
-              actions: const [
-                LianaAppBarHomeLogoAction(),
-                SizedBox(width: 4),
-              ],
-              bottom: showTabs ? _buildTabBar() : null,
+          : lianaAppBar(
+              context: context,
+              title: 'Accessi studio',
             ),
       body: Column(
         children: [
-          if (widget.embedded && showTabs)
+          if (showTabs)
             Material(
               color: StudyAccessAdminPage._primaryColor,
               child: _buildTabBar(),

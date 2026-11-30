@@ -10,6 +10,7 @@ import '../repositories/student_quiz_repository.dart';
 import '../repositories/study_access_repository.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/app_empty_state.dart';
+import '../widgets/branded_app_bar_title.dart';
 import 'progressive_lesson_sheet_page.dart';
 
 /// Elenco schede progressive della lezione (ciclo practice, non le 328 quiz_sets).
@@ -224,10 +225,9 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
     if (!category.isAvailable) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          title: Text('Schede Lezione ${widget.lessonNumber}'),
+        appBar: lianaAppBar(
+          context: context,
+          title: 'Schede Lezione ${widget.lessonNumber}',
         ),
         body: AppEmptyState(
           title: 'Disponibile prossimamente',
@@ -243,10 +243,9 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
     if (_loading) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          title: Text('Schede Lezione ${widget.lessonNumber}'),
+        appBar: lianaAppBar(
+          context: context,
+          title: 'Schede Lezione ${widget.lessonNumber}',
         ),
         body: const Center(child: CircularProgressIndicator()),
       );
@@ -255,10 +254,9 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
     if (_loadError != null) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          title: Text('Schede Lezione ${widget.lessonNumber}'),
+        appBar: lianaAppBar(
+          context: context,
+          title: 'Schede Lezione ${widget.lessonNumber}',
         ),
         body: AppEmptyState(
           title: 'Errore',
@@ -274,10 +272,9 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
     if (_pool.isEmpty) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          title: Text('Schede Lezione ${widget.lessonNumber}'),
+        appBar: lianaAppBar(
+          context: context,
+          title: 'Schede Lezione ${widget.lessonNumber}',
         ),
         body: AppEmptyState(
           title: 'Nessuna domanda',
@@ -296,11 +293,9 @@ class _LessonQuizListPageState extends State<LessonQuizListPage> {
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
-        title: Text('Schede Lezione ${widget.lessonNumber}'),
-        centerTitle: true,
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Schede Lezione ${widget.lessonNumber}',
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),

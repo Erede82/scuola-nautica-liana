@@ -11,6 +11,7 @@ import '../repositories/exam_quiz_attempt_repository.dart';
 import '../repositories/study_access_repository.dart';
 import '../services/student_area_context.dart';
 import '../widgets/app_empty_state.dart';
+import '../widgets/branded_app_bar_title.dart';
 import '../widgets/category_content_state.dart';
 import '../widgets/exam_quiz_attempt_card.dart';
 import '../widgets/staff_preview_app_bar_badge.dart';
@@ -245,17 +246,15 @@ class _QuizExamPageState extends State<QuizExamPage> {
 
         return Scaffold(
           backgroundColor: _backgroundColor,
-          appBar: AppBar(
-            backgroundColor: _primaryColor,
-            foregroundColor: Colors.white,
-            title: Text('Quiz esame — ${category.name}'),
-            centerTitle: true,
+          appBar: lianaAppBar(
+            context: context,
+            title: lianaQuizExamAppBarTitle(category.name),
             actions: const [StaffPreviewAppBarBadge()],
           ),
           body: !category.isAvailable
               ? CategoryContentState(
                   category: category,
-                  availableTitle: 'Quiz esame — ${category.name}',
+                  availableTitle: lianaQuizExamAppBarTitle(category.name),
                   availableMessage:
                       'La modalità esame per ${category.name} sarà disponibile con i contenuti didattici.',
                   availableIcon: Icons.quiz_rounded,
@@ -280,7 +279,7 @@ class _QuizExamPageState extends State<QuizExamPage> {
               ? _examBody(textTheme)
               : CategoryContentState(
                   category: category,
-                  availableTitle: 'Quiz esame — ${category.name}',
+                  availableTitle: lianaQuizExamAppBarTitle(category.name),
                   availableMessage:
                       'La modalità esame per ${category.name} sarà disponibile '
                       'con i contenuti didattici.',

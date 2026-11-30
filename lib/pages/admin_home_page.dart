@@ -230,13 +230,9 @@ class AdminHomePage extends StatelessWidget {
           canPop: false,
           child: Scaffold(
           backgroundColor: _backgroundColor,
-          appBar: AppBar(
-            backgroundColor: _primaryColor,
-            foregroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            centerTitle: true,
-            toolbarHeight: kLianaAppBarToolbarHeight,
-            titleSpacing: 8,
+          appBar: lianaAppBar(
+            context: context,
+            title: 'Pannello amministrativo',
             automaticallyImplyLeading: false,
             leading: Builder(
               builder: (context) => IconButton(
@@ -246,13 +242,6 @@ class AdminHomePage extends StatelessWidget {
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
             ),
-            title: const AdminPanelAppBarTitle(
-              title: 'Pannello amministrativo',
-            ),
-            actions: const [
-              LianaAppBarHomeLogoAction(),
-              SizedBox(width: 4),
-            ],
           ),
           drawer: _AdminDrawer(
             onOpenPlaceholder: (title, message, icon) {
@@ -708,13 +697,9 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
     final module = _moduleByKind(_activeModule);
     return Scaffold(
       backgroundColor: AppVisual.canvas,
-      appBar: AppBar(
-        backgroundColor: AdminHomePage._primaryColor,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        titleSpacing: 8,
-        toolbarHeight: kLianaAppBarToolbarHeight,
+      appBar: lianaAppBar(
+        context: context,
+        title: module.title,
         automaticallyImplyLeading: false,
         leading: Builder(
           builder: (context) => IconButton(
@@ -724,14 +709,8 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
-        title: SectionAppBarTitle(module.title),
-        actions: [
-          LianaAppBarHomeLogoAction(
-            key: const ValueKey('admin-module-home'),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          const SizedBox(width: 4),
-        ],
+        homeLogoKey: const ValueKey('admin-module-home'),
+        homeLogoOnPressed: () => Navigator.of(context).pop(),
       ),
       drawer: _AdminDrawer(
         onOpenPlaceholder: (title, message, icon) {

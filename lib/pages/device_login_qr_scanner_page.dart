@@ -46,19 +46,9 @@ class _DeviceLoginQrScannerPageState extends State<DeviceLoginQrScannerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: AppVisual.logoBlue,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        title: const SectionAppBarTitle('Scansiona QR'),
-        actions: const [
-          LianaAppBarHomeLogoAction(),
-          SizedBox(width: 4),
-        ],
-        shape: const RoundedRectangleBorder(),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Scansiona QR',
       ),
       body: Stack(
         fit: StackFit.expand,

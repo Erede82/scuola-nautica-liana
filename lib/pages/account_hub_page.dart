@@ -33,19 +33,9 @@ class AccountHubPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        title: const SectionAppBarTitle('Account e assistenza'),
-        actions: const [
-          LianaAppBarHomeLogoAction(),
-          SizedBox(width: 4),
-        ],
-        shape: const RoundedRectangleBorder(),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Account e assistenza',
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([studentSession, staffAccessNotifier]),

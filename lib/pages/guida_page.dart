@@ -160,21 +160,8 @@ class _GuidaPageState extends State<GuidaPage> {
     return blocks;
   }
 
-  PreferredSizeWidget _buildAppBar() {
-    return AppBar(
-      backgroundColor: _primaryColor,
-      foregroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      centerTitle: true,
-      toolbarHeight: kLianaAppBarToolbarHeight,
-      titleSpacing: 8,
-      shape: const RoundedRectangleBorder(),
-      title: const SectionAppBarTitle('Guida'),
-      actions: const [
-        LianaAppBarHomeLogoAction(),
-        SizedBox(width: 4),
-      ],
-    );
+  PreferredSizeWidget _buildAppBar(BuildContext context) {
+    return lianaAppBar(context: context, title: 'Guida');
   }
 
   Widget _buildEmptyBody() {
@@ -194,7 +181,7 @@ class _GuidaPageState extends State<GuidaPage> {
     if (_loading) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar(),
+        appBar: _buildAppBar(context),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -202,14 +189,14 @@ class _GuidaPageState extends State<GuidaPage> {
     if (_reminders.isEmpty) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar(),
+        appBar: _buildAppBar(context),
         body: _buildEmptyBody(),
       );
     }
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: _buildAppBar(),
+      appBar: _buildAppBar(context),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: [

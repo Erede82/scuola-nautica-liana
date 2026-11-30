@@ -63,7 +63,7 @@ class DeviceLoginEdgeClient implements DeviceLoginChallengeService {
         'userAgent': userAgent ??
             (kIsWeb ? 'Flutter Web' : 'Flutter ${defaultTargetPlatform.name}'),
         'sessionMode': sessionMode,
-        if (kioskTtlMinutes != null) 'kioskTtlMinutes': kioskTtlMinutes,
+        'kioskTtlMinutes': ?kioskTtlMinutes,
         if (workstationProof != null && workstationProof.isNotEmpty)
           'workstationProof': workstationProof,
       }),

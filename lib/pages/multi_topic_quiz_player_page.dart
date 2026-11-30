@@ -20,6 +20,7 @@ import '../widgets/app_empty_state.dart';
 import '../widgets/empty_quiz_sheet_dialog.dart';
 import '../widgets/lesson_quiz_sheet_summary_body.dart';
 import '../widgets/lesson_style_quiz_player_shell.dart';
+import '../widgets/branded_app_bar_title.dart';
 import '../widgets/staff_preview_app_bar_badge.dart';
 
 /// Player Multischeda: una scheda alla volta, RPC su conclusione.
@@ -418,12 +419,10 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
     });
   }
 
-  PreferredSizeWidget _buildAppBar(String title) {
-    return AppBar(
-      backgroundColor: _primaryColor,
-      foregroundColor: Colors.white,
-      title: Text(title),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar(BuildContext context, String title) {
+    return lianaAppBar(
+      context: context,
+      title: title,
       actions: const [StaffPreviewAppBarBadge()],
     );
   }
@@ -432,7 +431,7 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
 
   String get _appBarTitle {
     final name = LicenseCatalog.byId(_session.licenseCategory).name;
-    return '$_progressLabel · $name';
+    return '$_progressLabel · ${lianaCompactUiCategoryLabel(name)}';
   }
 
   @override
@@ -442,7 +441,7 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
     if (_loading) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar('Multischeda'),
+        appBar: _buildAppBar(context, 'Multischeda'),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -450,7 +449,7 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
     if (_sessionComplete) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar('Multischeda completata'),
+        appBar: _buildAppBar(context, 'Multischeda completata'),
         body: Padding(
           padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
           child: Column(
@@ -484,7 +483,7 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
     if (_loadFailed || _questions.isEmpty) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar('Multischeda'),
+        appBar: _buildAppBar(context, 'Multischeda'),
         body: AppEmptyState(
           title: 'Impossibile generare la scheda',
           message:
@@ -508,7 +507,7 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
         },
         child: Scaffold(
           backgroundColor: _backgroundColor,
-          appBar: _buildAppBar('Riepilogo · $_progressLabel'),
+          appBar: _buildAppBar(context, 'Riepilogo · $_progressLabel'),
           body: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
             child: Column(
@@ -582,7 +581,7 @@ class _MultiTopicQuizPlayerPageState extends State<MultiTopicQuizPlayerPage> {
     );
 
     return LessonStyleQuizPlayerShell(
-      appBar: _buildAppBar(_appBarTitle),
+      appBar: _buildAppBar(context, _appBarTitle),
       questions: _questions,
       userAnswers: _userAnswers,
       currentIndex: _currentIndex,

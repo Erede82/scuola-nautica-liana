@@ -188,14 +188,9 @@ class AssignedQuizListPageState extends State<AssignedQuizListPage> {
 
     return Scaffold(
       backgroundColor: AppVisual.canvas,
-      appBar: AppBar(
-        backgroundColor: AppVisual.logoBlue,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        title: const SectionAppBarTitle('Quiz assegnati dalla scuola'),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Quiz assegnati dalla scuola',
         actions: [
           IconButton(
             tooltip: 'Aggiorna',
@@ -203,8 +198,6 @@ class AssignedQuizListPageState extends State<AssignedQuizListPage> {
             icon: const Icon(Icons.refresh_rounded),
           ),
           const StaffPreviewAppBarBadge(),
-          const LianaAppBarHomeLogoAction(),
-          const SizedBox(width: 4),
         ],
       ),
       body: RefreshIndicator(

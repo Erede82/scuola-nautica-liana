@@ -19,19 +19,9 @@ class AccountContactsPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: _backgroundColor,
-      appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        title: const SectionAppBarTitle('Contatti'),
-        actions: const [
-          LianaAppBarHomeLogoAction(),
-          SizedBox(width: 4),
-        ],
-        shape: const RoundedRectangleBorder(),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Contatti',
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),

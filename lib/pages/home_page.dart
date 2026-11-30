@@ -83,14 +83,10 @@ class HomePage extends StatelessWidget {
           canPop: false,
           child: Scaffold(
           backgroundColor: _backgroundColor,
-          appBar: AppBar(
-            backgroundColor: _primaryColor,
-            foregroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            centerTitle: true,
-            toolbarHeight: kLianaAppBarToolbarHeight,
-            titleSpacing: 8,
-            automaticallyImplyLeading: !useFixedSidebar,
+          appBar: lianaAppBar(
+            context: context,
+            title: AppBranding.inAppName,
+            automaticallyImplyLeading: false,
             leading: useFixedSidebar
                 ? null
                 : Builder(
@@ -101,12 +97,6 @@ class HomePage extends StatelessWidget {
                       onPressed: () => Scaffold.of(context).openDrawer(),
                     ),
                   ),
-            title: const SectionAppBarTitle(AppBranding.inAppName),
-            actions: const [
-              LianaAppBarHomeLogoAction(),
-              SizedBox(width: 4),
-            ],
-            shape: const RoundedRectangleBorder(),
           ),
           drawer: useFixedSidebar
               ? null

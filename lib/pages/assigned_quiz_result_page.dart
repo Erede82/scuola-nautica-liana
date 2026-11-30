@@ -26,19 +26,10 @@ class AssignedQuizResultPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppVisual.canvas,
-      appBar: AppBar(
-        backgroundColor: AppVisual.logoBlue,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        centerTitle: true,
-        title: const SectionAppBarTitle('Risultato quiz'),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Risultato quiz',
         automaticallyImplyLeading: false,
-        actions: const [
-          LianaAppBarHomeLogoAction(),
-          SizedBox(width: 4),
-        ],
       ),
       body: SafeArea(
         child: Center(

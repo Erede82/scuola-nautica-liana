@@ -168,19 +168,9 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       backgroundColor: AppVisual.canvas,
-      appBar: AppBar(
-        backgroundColor: AppVisual.logoBlue,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: true,
-        toolbarHeight: kLianaAppBarToolbarHeight,
-        titleSpacing: 8,
-        title: const SectionAppBarTitle('Collega un computer'),
-        actions: const [
-          LianaAppBarHomeLogoAction(),
-          SizedBox(width: 4),
-        ],
-        shape: const RoundedRectangleBorder(),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Collega un computer',
       ),
       body: _accessDenied
           ? Center(

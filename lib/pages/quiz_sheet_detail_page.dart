@@ -16,6 +16,7 @@ import '../widgets/app_empty_state.dart';
 import '../widgets/empty_quiz_sheet_dialog.dart';
 import '../widgets/lesson_quiz_sheet_summary_body.dart';
 import '../widgets/lesson_style_quiz_player_shell.dart';
+import '../widgets/branded_app_bar_title.dart';
 import '../widgets/staff_preview_app_bar_badge.dart';
 
 /// Dettaglio scheda quiz per lezione — domande da `quiz_sets` / `quiz_set_items`.
@@ -73,7 +74,7 @@ class _QuizSheetDetailPageState extends State<QuizSheetDetailPage> {
         if (access.isLocked) {
           return Scaffold(
             backgroundColor: _backgroundColor,
-            appBar: _buildAppBar(category.name),
+            appBar: _buildAppBar(context, category.name),
             body: AppEmptyState(
               title: 'Scheda non ancora abilitata',
               message:
@@ -102,17 +103,15 @@ class _QuizSheetDetailPageState extends State<QuizSheetDetailPage> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(String categoryName) {
-    return AppBar(
-      backgroundColor: _primaryColor,
-      foregroundColor: Colors.white,
-      title: Text(_appBarTitle(categoryName)),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar(BuildContext context, String categoryName) {
+    return lianaAppBar(
+      context: context,
+      title: _appBarTitle(categoryName),
     );
   }
 
   String _appBarTitle(String categoryName) {
-    return 'Lezione ${widget.lessonNumber} · Scheda ${widget.sheetNumber} · $categoryName';
+    return 'Lezione ${widget.lessonNumber} · Scheda ${widget.sheetNumber} · ${lianaCompactUiCategoryLabel(categoryName)}';
   }
 }
 
@@ -489,18 +488,16 @@ class _QuizSheetPlayerState extends State<_QuizSheetPlayer> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(String title) {
-    return AppBar(
-      backgroundColor: _primaryColor,
-      foregroundColor: Colors.white,
-      title: Text(title),
-      centerTitle: true,
+  PreferredSizeWidget _buildAppBar(BuildContext context, String title) {
+    return lianaAppBar(
+      context: context,
+      title: title,
       actions: const [StaffPreviewAppBarBadge()],
     );
   }
 
   String get _appBarTitle =>
-      'Lezione ${widget.lessonNumber} · Scheda ${widget.sheetNumber} · ${widget.categoryName}';
+      'Lezione ${widget.lessonNumber} · Scheda ${widget.sheetNumber} · ${lianaCompactUiCategoryLabel(widget.categoryName)}';
 
   @override
   Widget build(BuildContext context) {
@@ -509,7 +506,7 @@ class _QuizSheetPlayerState extends State<_QuizSheetPlayer> {
     if (_loading) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar(_appBarTitle),
+        appBar: _buildAppBar(context, _appBarTitle),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -517,7 +514,7 @@ class _QuizSheetPlayerState extends State<_QuizSheetPlayer> {
     if (_completedLocked) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar(_appBarTitle),
+        appBar: _buildAppBar(context, _appBarTitle),
         body: AppEmptyState(
           title: 'Scheda già svolta',
           message:
@@ -533,7 +530,7 @@ class _QuizSheetPlayerState extends State<_QuizSheetPlayer> {
     if (_loadFailed || _questions.isEmpty) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar(_appBarTitle),
+        appBar: _buildAppBar(context, _appBarTitle),
         body: AppEmptyState(
           title: 'Nessuna domanda disponibile',
           message: widget.categoryId == LicenseCategoryId.vela
@@ -551,7 +548,7 @@ class _QuizSheetPlayerState extends State<_QuizSheetPlayer> {
     if (_showSummary) {
       return Scaffold(
         backgroundColor: _backgroundColor,
-        appBar: _buildAppBar('Riepilogo scheda'),
+        appBar: _buildAppBar(context, 'Riepilogo scheda'),
         body: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
           child: Column(
@@ -625,7 +622,7 @@ class _QuizSheetPlayerState extends State<_QuizSheetPlayer> {
     );
 
     return LessonStyleQuizPlayerShell(
-      appBar: _buildAppBar(_appBarTitle),
+      appBar: _buildAppBar(context, _appBarTitle),
       questions: _questions,
       userAnswers: _userAnswers,
       currentIndex: _currentIndex,
