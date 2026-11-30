@@ -75,6 +75,9 @@ void main() {
 
     testWidgets('430×932: Home da Pratiche torna al pannello', (tester) async {
       await _pumpAdmin(tester, const Size(430, 932));
+      // Mobile 1 colonna: Pratiche è la 2ª card del carosello moduli.
+      await tester.tap(find.byKey(const ValueKey('admin-modules-next')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Pratiche').first);
       await tester.pumpAndSettle();
       expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);

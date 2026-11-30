@@ -70,15 +70,15 @@ void main() {
         expect(find.textContaining('Scuola Nautica'), findsWidgets);
         expect(find.text('QR Code'), findsOneWidget);
         expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);
-        // Header drawer: logo salito nell'inset (niente banda blu vuota da SafeArea).
+        // Header drawer: compromesso (né SafeArea piena né troppo alto).
         final drawerLogo = tester.getRect(
           find.descendant(
             of: find.byType(Drawer),
             matching: find.byType(Image),
           ).first,
         );
-        expect(drawerLogo.top, lessThan(47), reason: '${size.width}');
-        expect(drawerLogo.top, greaterThanOrEqualTo(12), reason: '${size.width}');
+        expect(drawerLogo.top, lessThan(44), reason: '${size.width}');
+        expect(drawerLogo.top, greaterThanOrEqualTo(28), reason: '${size.width}');
         expect(tester.takeException(), isNull);
       });
     }

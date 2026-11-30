@@ -387,37 +387,48 @@ class AdminHomePage extends StatelessWidget {
                               0,
                               gridBottomPad,
                             ),
-                            sliver: SliverGrid(
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: moduleColumns,
-                                    mainAxisSpacing: _moduleGridSpacing,
-                                    crossAxisSpacing: _moduleGridSpacing,
-                                    mainAxisExtent: moduleExtent,
-                                  ),
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final module = _managementModules[index];
-                                return KeyedSubtree(
-                                  key: ValueKey<String>(
-                                    'admin-module-${module.kind.name}',
-                                  ),
-                                  child: _ManagementModuleCard(
-                                    module: module,
-                                    tallDesktop:
-                                        isDesktopGrid &&
-                                        moduleExtent >= 200 &&
-                                        viewportWidth >= 1200,
-                                    onTap: () => _openManagementModule(
-                                      context,
-                                      module.kind,
+                            sliver: isNarrow
+                                ? SliverToBoxAdapter(
+                                    child: _NarrowModulesCarousel(
+                                      modules: _managementModules,
+                                      cardExtent: moduleExtent,
+                                      onOpen: (kind) =>
+                                          _openManagementModule(context, kind),
                                     ),
+                                  )
+                                : SliverGrid(
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: moduleColumns,
+                                          mainAxisSpacing: _moduleGridSpacing,
+                                          crossAxisSpacing: _moduleGridSpacing,
+                                          mainAxisExtent: moduleExtent,
+                                        ),
+                                    delegate: SliverChildBuilderDelegate((
+                                      context,
+                                      index,
+                                    ) {
+                                      final module =
+                                          _managementModules[index];
+                                      return KeyedSubtree(
+                                        key: ValueKey<String>(
+                                          'admin-module-${module.kind.name}',
+                                        ),
+                                        child: _ManagementModuleCard(
+                                          module: module,
+                                          tallDesktop:
+                                              isDesktopGrid &&
+                                              moduleExtent >= 200 &&
+                                              viewportWidth >= 1200,
+                                          onTap: () =>
+                                              _openManagementModule(
+                                            context,
+                                            module.kind,
+                                          ),
+                                        ),
+                                      );
+                                    }, childCount: _managementModules.length),
                                   ),
-                                );
-                              }, childCount: _managementModules.length),
-                            ),
                           ),
                         ],
                       ),
@@ -539,6 +550,111 @@ const List<_ManagementModule> _managementModules = [
 
 _ManagementModule _moduleByKind(_ManagementModuleKind kind) {
   return _managementModules.firstWhere((module) => module.kind == kind);
+}
+
+/// Carosello moduli su viewport a 1 colonna (iPhone): frecce sx/dx + swipe.
+class _NarrowModulesCarousel extends StatefulWidget {
+  const _NarrowModulesCarousel({
+    required this.modules,
+    required this.cardExtent,
+    required this.onOpen,
+  });
+
+  final List<_ManagementModule> modules;
+  final double cardExtent;
+  final void Function(_ManagementModuleKind kind) onOpen;
+
+  @override
+  State<_NarrowModulesCarousel> createState() => _NarrowModulesCarouselState();
+}
+
+class _NarrowModulesCarouselState extends State<_NarrowModulesCarousel> {
+  late final PageController _pageController;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController();
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int index) {
+    if (index < 0 || index >= widget.modules.length) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.modules.length;
+    final canPrev = _index > 0;
+    final canNext = _index < total - 1;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: widget.cardExtent,
+          child: PageView.builder(
+            controller: _pageController,
+            itemCount: total,
+            onPageChanged: (i) => setState(() => _index = i),
+            itemBuilder: (context, index) {
+              final module = widget.modules[index];
+              return KeyedSubtree(
+                key: ValueKey<String>('admin-module-${module.kind.name}'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: _ManagementModuleCard(
+                    module: module,
+                    onTap: () => widget.onOpen(module.kind),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            IconButton(
+              key: const ValueKey('admin-modules-prev'),
+              tooltip: 'Modulo precedente',
+              onPressed: canPrev ? () => _goTo(_index - 1) : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+              color: AppVisual.logoBlue,
+            ),
+            Expanded(
+              child: Text(
+                '${_index + 1} / $total',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: AppVisual.inkMuted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('admin-modules-next'),
+              tooltip: 'Modulo successivo',
+              onPressed: canNext ? () => _goTo(_index + 1) : null,
+              icon: const Icon(Icons.chevron_right_rounded),
+              color: AppVisual.logoBlue,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class _ManagementModuleCard extends StatelessWidget {
@@ -823,16 +939,18 @@ class _AdminDrawer extends StatelessWidget {
         children: [
           ColoredBox(
             color: _primaryColor,
-            // Niente SafeArea pieno: lasciava ~47px di blu vuoto sopra il logo.
-            // Padding top = inset − optical pull (come AppBar), blu sotto status.
+            // Compromesso: non SafeArea piena (~47px vuoti) né pull AppBar 26
+            // (troppo alto). Pull drawer dedicato → logo più leggibile.
             child: Builder(
               builder: (context) {
                 final topInset = MediaQuery.paddingOf(context).top;
+                // ~16px di “salita” nell'inset: più basso dell'ultima release.
+                const drawerPullPx = 16.0;
                 final contentTop = topInset >= 40
-                    ? math.max(12.0, topInset - kLianaAppBarOpticalPullPx) + 2
-                    : (topInset > 0 ? topInset + 4 : 8.0);
+                    ? math.max(16.0, topInset - drawerPullPx) + 4
+                    : (topInset > 0 ? topInset + 6 : 10.0);
                 return Padding(
-                  padding: EdgeInsets.fromLTRB(14, contentTop, 14, 8),
+                  padding: EdgeInsets.fromLTRB(14, contentTop, 14, 10),
                   child: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -842,8 +960,8 @@ class _AdminDrawer extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Image.asset(
                             AppBranding.logoMarkWhite,
-                            height: 30,
-                            width: 30,
+                            height: 32,
+                            width: 32,
                             fit: BoxFit.contain,
                             alignment: Alignment.center,
                             filterQuality: FilterQuality.high,
@@ -851,7 +969,7 @@ class _AdminDrawer extends StatelessWidget {
                                 const SizedBox.shrink(),
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 4),
                         Text(
                           'Area amministrativa',
                           textAlign: TextAlign.center,
@@ -861,10 +979,10 @@ class _AdminDrawer extends StatelessWidget {
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.15,
-                            height: 1.1,
+                            height: 1.15,
                           ),
                         ),
-                        const SizedBox(height: 1),
+                        const SizedBox(height: 2),
                         Text(
                           AppBranding.inAppName,
                           textAlign: TextAlign.center,
@@ -874,7 +992,7 @@ class _AdminDrawer extends StatelessWidget {
                           style: textTheme.bodySmall?.copyWith(
                             color: Colors.white.withValues(alpha: 0.92),
                             fontWeight: FontWeight.w600,
-                            height: 1.1,
+                            height: 1.15,
                             fontSize: 12,
                           ),
                         ),

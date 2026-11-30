@@ -33,8 +33,21 @@ Future<void> _pumpAdmin(WidgetTester tester, Size viewport) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _goToLastModuleViaArrows(WidgetTester tester) async {
+  // Mobile 1 colonna: carosello con frecce sx/dx.
+  expect(find.byKey(const ValueKey('admin-modules-next')), findsOneWidget);
+  expect(find.byKey(const ValueKey('admin-modules-prev')), findsOneWidget);
+  for (var i = 0; i < 12; i++) {
+    if (find.text('Impostazioni').evaluate().isNotEmpty) break;
+    await tester.tap(find.byKey(const ValueKey('admin-modules-next')));
+    await tester.pumpAndSettle();
+  }
+  expect(find.text('Impostazioni'), findsOneWidget);
+  expect(find.byKey(const ValueKey('admin-module-settings')), findsOneWidget);
+}
+
 Future<void> _scrollLastModuleIntoView(WidgetTester tester) async {
-  // SliverGrid costruisce lazy: cerca per testo e scrolla finché compare.
+  // Griglia ≥2 colonne: scroll verticale fino a Impostazioni.
   final last = find.text('Impostazioni');
   await tester.scrollUntilVisible(
     last,
@@ -60,11 +73,23 @@ void main() {
           expect(find.text('Allievi'), findsOneWidget);
           expect(tester.takeException(), isNull);
 
-          await _scrollLastModuleIntoView(tester);
+          await _goToLastModuleViaArrows(tester);
           expect(tester.takeException(), isNull);
         },
       );
     }
+
+    testWidgets('mobile 390: frecce moduli avanti/indietro', (tester) async {
+      await _pumpAdmin(tester, const Size(390, 844));
+      expect(find.text('Allievi'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('admin-modules-next')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pratiche'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('admin-modules-prev')));
+      await tester.pumpAndSettle();
+      expect(find.text('Allievi'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('logo intero sotto la status bar su iPhone', (tester) async {
       const size = Size(390, 844);
