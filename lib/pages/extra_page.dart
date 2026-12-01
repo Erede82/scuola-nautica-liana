@@ -24,7 +24,6 @@ class ExtraPage extends StatefulWidget {
 }
 
 class _ExtraPageState extends State<ExtraPage> {
-  static const Color _primaryColor = AppVisual.logoBlue;
   static const Color _backgroundColor = AppVisual.canvas;
   static const Color _textPrimaryColor = AppVisual.ink;
   static const String _introText =

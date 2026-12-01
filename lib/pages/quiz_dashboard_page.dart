@@ -35,7 +35,6 @@ class _QuizDashboardPageState extends State<QuizDashboardPage> {
 
   static const Color _backgroundColor = AppVisual.canvas;
   static const Color _textPrimaryColor = AppVisual.ink;
-  static const Color _primaryColor = AppVisual.logoBlue;
 
   /// Soglia (larghezza) per layout viewport-fit desktop (griglia 3×2 / 2×3).
   static const double _kDesktopNoScrollWidth = 800;

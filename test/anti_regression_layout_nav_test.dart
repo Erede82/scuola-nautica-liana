@@ -68,7 +68,7 @@ void main() {
         expect(drawer.width!, lessThanOrEqualTo(size.width * 0.85));
         expect(find.text('Area amministrativa'), findsOneWidget);
         expect(find.textContaining('Scuola Nautica'), findsWidgets);
-        expect(find.text('QR Code'), findsOneWidget);
+        expect(find.text('QR per computer'), findsOneWidget);
         expect(find.byType(BackofficeHorizontalSectionBar), findsNothing);
         // Header drawer: compromesso (né SafeArea piena né troppo alto).
         final drawerLogo = tester.getRect(

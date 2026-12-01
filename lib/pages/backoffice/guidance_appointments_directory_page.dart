@@ -4,12 +4,13 @@ import '../../domain/backoffice/backoffice.dart';
 import '../../domain/international_phone.dart';
 import '../../repositories/backoffice/backoffice_registry.dart';
 import '../../utils/guidance_appointment_validation.dart';
+import '../../utils/italian_national_holidays.dart';
 import '../../widgets/backoffice/backoffice_formatters.dart';
 import '../../widgets/backoffice/backoffice_ui_tokens.dart';
 import '../../widgets/backoffice/student_backoffice_dialogs.dart';
 import '../../theme/app_visual_tokens.dart';
 
-/// Agenda guide pratiche in mare — vista settimanale + Scheda 360.
+/// Agenda guide pratiche in mare — settimana (desktop) / 3 giorni (mobile).
 class GuidanceAppointmentsDirectoryPage extends StatefulWidget {
   const GuidanceAppointmentsDirectoryPage({
     super.key,
@@ -37,11 +38,16 @@ class _GuidanceAppointmentsDirectoryPageState
   final bool _onlyFuture = false;
   final bool _onlyPast = false;
 
-  /// Lunedì della settimana visualizzata (solo data locale).
-  late DateTime _weekMonday = _mondayOf(DateTime.now());
+  /// Inizio della finestra visualizzata (solo data locale).
+  /// Desktop: lunedì settimana. Mobile: primo dei 3 giorni.
+  late DateTime _rangeStart = _mondayOf(DateTime.now());
+  int? _lastVisibleDays;
+
+  static DateTime _dateOnly(DateTime ref) =>
+      DateTime(ref.year, ref.month, ref.day);
 
   static DateTime _mondayOf(DateTime ref) {
-    final d = DateTime(ref.year, ref.month, ref.day);
+    final d = _dateOnly(ref);
     return d.subtract(Duration(days: d.weekday - DateTime.monday));
   }
 
@@ -49,9 +55,16 @@ class _GuidanceAppointmentsDirectoryPageState
   static const int _agendaEndHour = 20;
   static const double _hourHeight = 48;
   static const double _compactToolbarBreakpoint = 600;
+  static const int _mobileVisibleDays = 3;
+  static const int _desktopVisibleDays = 7;
   static const double _sidePanelBreakpoint = 900;
   static const double _sidePanelWidth = 400;
   static const double _fabBottomClearance = 76;
+
+  int _visibleDayCountForWidth(double width) =>
+      width < _compactToolbarBreakpoint
+      ? _mobileVisibleDays
+      : _desktopVisibleDays;
 
   /// Cache locale allievi — precaricata con l’agenda per aprire il form subito.
   List<StudentProfile>? _studentProfiles;
@@ -73,13 +86,21 @@ class _GuidanceAppointmentsDirectoryPageState
     super.dispose();
   }
 
-  void _goToday() {
-    setState(() => _weekMonday = _mondayOf(DateTime.now()));
+  void _goToday({required int visibleDays}) {
+    final today = _dateOnly(DateTime.now());
+    setState(() {
+      if (visibleDays >= _desktopVisibleDays) {
+        _rangeStart = _mondayOf(today);
+      } else {
+        // Finestra di 3 giorni che include oggi: parte da oggi.
+        _rangeStart = today;
+      }
+    });
   }
 
-  void _shiftWeek(int deltaWeeks) {
+  void _shiftRange(int deltaSteps, {required int visibleDays}) {
     setState(() {
-      _weekMonday = _weekMonday.add(Duration(days: 7 * deltaWeeks));
+      _rangeStart = _rangeStart.add(Duration(days: visibleDays * deltaSteps));
     });
   }
 
@@ -378,8 +399,11 @@ class _GuidanceAppointmentsDirectoryPageState
     }
   }
 
-  List<GuidanceListItem> _itemsInWeek(List<GuidanceListItem> filtered) {
-    final weekEnd = _weekMonday.add(const Duration(days: 7));
+  List<GuidanceListItem> _itemsInRange(
+    List<GuidanceListItem> filtered, {
+    required int visibleDays,
+  }) {
+    final rangeEnd = _rangeStart.add(Duration(days: visibleDays));
     return filtered
         .where((i) {
           final day = DateTime(
@@ -387,20 +411,20 @@ class _GuidanceAppointmentsDirectoryPageState
             i.lessonDate.month,
             i.lessonDate.day,
           );
-          return !day.isBefore(_weekMonday) && day.isBefore(weekEnd);
+          return !day.isBefore(_rangeStart) && day.isBefore(rangeEnd);
         })
         .toList(growable: false);
   }
 
-  String _weekRangeLabel() {
-    final sunday = _weekMonday.add(const Duration(days: 6));
-    final sameMonth = _weekMonday.month == sunday.month;
+  String _rangeLabel({required int visibleDays}) {
+    final last = _rangeStart.add(Duration(days: visibleDays - 1));
+    final sameMonth = _rangeStart.month == last.month;
     if (sameMonth) {
-      return '${_weekMonday.day}–${sunday.day} '
-          '${_monthShort(_weekMonday.month)} ${_weekMonday.year}';
+      return '${_rangeStart.day}–${last.day} '
+          '${_monthShort(_rangeStart.month)} ${_rangeStart.year}';
     }
-    return '${_weekMonday.day} ${_monthShort(_weekMonday.month)} – '
-        '${sunday.day} ${_monthShort(sunday.month)} ${_weekMonday.year}';
+    return '${_rangeStart.day} ${_monthShort(_rangeStart.month)} – '
+        '${last.day} ${_monthShort(last.month)} ${_rangeStart.year}';
   }
 
   static String _monthShort(int m) {
@@ -480,14 +504,18 @@ class _GuidanceAppointmentsDirectoryPageState
     );
   }
 
-  Widget _buildAgendaArea(TextTheme textTheme, {required bool showFab}) {
+  Widget _buildAgendaArea(
+    TextTheme textTheme, {
+    required bool showFab,
+    required int visibleDays,
+  }) {
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
           child: Padding(
             padding: EdgeInsets.only(bottom: showFab ? _fabBottomClearance : 0),
-            child: _buildBody(textTheme),
+            child: _buildBody(textTheme, visibleDays: visibleDays),
           ),
         ),
         if (showFab)
@@ -505,6 +533,14 @@ class _GuidanceAppointmentsDirectoryPageState
     final textTheme = Theme.of(context).textTheme;
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < _compactToolbarBreakpoint;
+    final visibleDays = _visibleDayCountForWidth(width);
+    if (_lastVisibleDays != null && _lastVisibleDays != visibleDays) {
+      // Rotazione / resize: riallinea la finestra (lunedì su desktop).
+      if (visibleDays >= _desktopVisibleDays) {
+        _rangeStart = _mondayOf(_rangeStart);
+      }
+    }
+    _lastVisibleDays = visibleDays;
     final useSidePanel = width >= _sidePanelBreakpoint;
     final showSidePanel = useSidePanel && _newGuidePanelOpen;
     final showFab = compact && !_newGuideSheetOpen && !_newGuidePanelOpen;
@@ -515,20 +551,24 @@ class _GuidanceAppointmentsDirectoryPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Toolbar compatta: navigazione settimana + azioni (niente ricerca/filtri Future-Passate).
+          // Toolbar: navigazione periodo (7g desktop / 3g mobile) + azioni.
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
             child: Row(
               children: [
                 IconButton.outlined(
-                  onPressed: () => _shiftWeek(-1),
+                  key: const Key('agenda_nav_prev'),
+                  onPressed: () =>
+                      _shiftRange(-1, visibleDays: visibleDays),
                   icon: const Icon(Icons.chevron_left),
-                  tooltip: 'Settimana precedente',
+                  tooltip: compact
+                      ? 'Tre giorni precedenti'
+                      : 'Settimana precedente',
                   visualDensity: VisualDensity.compact,
                 ),
                 Expanded(
                   child: Text(
-                    _weekRangeLabel(),
+                    _rangeLabel(visibleDays: visibleDays),
                     textAlign: TextAlign.center,
                     style: textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -536,13 +576,18 @@ class _GuidanceAppointmentsDirectoryPageState
                   ),
                 ),
                 IconButton.outlined(
-                  onPressed: () => _shiftWeek(1),
+                  key: const Key('agenda_nav_next'),
+                  onPressed: () =>
+                      _shiftRange(1, visibleDays: visibleDays),
                   icon: const Icon(Icons.chevron_right),
-                  tooltip: 'Settimana successiva',
+                  tooltip: compact
+                      ? 'Tre giorni successivi'
+                      : 'Settimana successiva',
                   visualDensity: VisualDensity.compact,
                 ),
                 TextButton(
-                  onPressed: _goToday,
+                  key: const Key('agenda_nav_today'),
+                  onPressed: () => _goToday(visibleDays: visibleDays),
                   child: const Text('Oggi'),
                 ),
                 if (!compact) ...[
@@ -559,20 +604,28 @@ class _GuidanceAppointmentsDirectoryPageState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: _buildAgendaArea(textTheme, showFab: false),
+                        child: _buildAgendaArea(
+                          textTheme,
+                          showFab: false,
+                          visibleDays: visibleDays,
+                        ),
                       ),
                       if (showSidePanel && profiles.isNotEmpty)
                         _buildNewGuideSidePanel(profiles),
                     ],
                   )
-                : _buildAgendaArea(textTheme, showFab: showFab),
+                : _buildAgendaArea(
+                    textTheme,
+                    showFab: showFab,
+                    visibleDays: visibleDays,
+                  ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBody(TextTheme textTheme) {
+  Widget _buildBody(TextTheme textTheme, {required int visibleDays}) {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -591,12 +644,14 @@ class _GuidanceAppointmentsDirectoryPageState
 
     final raw = _items ?? const <GuidanceListItem>[];
     final filtered = _filtered(raw).toList(growable: false);
-    final weekItems = _itemsInWeek(filtered);
+    final rangeItems = _itemsInRange(filtered, visibleDays: visibleDays);
+    final periodLabel =
+        visibleDays <= _mobileVisibleDays ? 'in questi giorni' : 'in questa settimana';
 
-    final emptyHint = weekItems.isEmpty
+    final emptyHint = rangeItems.isEmpty
         ? (filtered.isEmpty
               ? 'Nessuna guida in elenco — tocca uno slot per registrarne una.'
-              : 'Nessuna guida in questa settimana — tocca uno slot o cambia settimana.')
+              : 'Nessuna guida $periodLabel — tocca uno slot o cambia periodo.')
         : null;
 
     return Column(
@@ -616,8 +671,9 @@ class _GuidanceAppointmentsDirectoryPageState
           ),
         Expanded(
           child: _WeekAgendaGrid(
-            weekMonday: _weekMonday,
-            items: weekItems,
+            rangeStart: _rangeStart,
+            dayCount: visibleDays,
+            items: rangeItems,
             startHour: _agendaStartHour,
             endHour: _agendaEndHour,
             hourHeight: _hourHeight,
@@ -632,7 +688,8 @@ class _GuidanceAppointmentsDirectoryPageState
 
 class _WeekAgendaGrid extends StatelessWidget {
   const _WeekAgendaGrid({
-    required this.weekMonday,
+    required this.rangeStart,
+    required this.dayCount,
     required this.items,
     required this.startHour,
     required this.endHour,
@@ -641,7 +698,8 @@ class _WeekAgendaGrid extends StatelessWidget {
     this.onEmptySlotTap,
   });
 
-  final DateTime weekMonday;
+  final DateTime rangeStart;
+  final int dayCount;
   final List<GuidanceListItem> items;
   final int startHour;
   final int endHour;
@@ -649,9 +707,9 @@ class _WeekAgendaGrid extends StatelessWidget {
   final ValueChanged<GuidanceListItem> onBlockTap;
   final void Function(DateTime day, int hour)? onEmptySlotTap;
 
-  static const double _timeColWidth = 48;
-  static const double _minDayColWidth = 108;
-  static const double _dayHeaderHeight = 36;
+  static const double _timeColWidth = 44;
+  static const double _minDayColWidthDesktop = 108;
+  static const double _dayHeaderHeight = 48;
 
   DateTime _effectiveStart(GuidanceListItem i) {
     if (i.startTime != null) return i.startTime!.toLocal();
@@ -682,23 +740,40 @@ class _WeekAgendaGrid extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final totalHours = endHour - startHour;
     final gridHeight = totalHours * hourHeight;
-    final days = List.generate(7, (i) => weekMonday.add(Duration(days: i)));
+    final days = List.generate(
+      dayCount,
+      (i) => rangeStart.add(Duration(days: i)),
+    );
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
+    final fitExact = dayCount <= 3;
 
     return LayoutBuilder(
       builder: (context, c) {
-        final dayColWidth = (c.maxWidth - _timeColWidth - 32) / 7;
-        final colW = dayColWidth < _minDayColWidth
-            ? _minDayColWidth
-            : dayColWidth;
-        final scrollWide = colW * 7 + _timeColWidth + 16 > c.maxWidth;
+        const hPad = 16.0;
+        final available = (c.maxWidth - hPad).clamp(0.0, double.infinity);
+        final double colW;
+        final bool scrollWide;
+        final double gridWidth;
 
-        final gridWidth = scrollWide
-            ? _timeColWidth + colW * 7
-            : c.maxWidth - 16;
+        if (fitExact) {
+          // Mobile: 3 giorni esatti, zero scroll orizzontale, zero colonna tagliata.
+          colW = ((available - _timeColWidth) / dayCount).clamp(1.0, 10000.0);
+          scrollWide = false;
+          gridWidth = available;
+        } else {
+          final dayColWidth = (available - _timeColWidth) / dayCount;
+          colW = dayColWidth < _minDayColWidthDesktop
+              ? _minDayColWidthDesktop
+              : dayColWidth;
+          scrollWide = _timeColWidth + colW * dayCount > available + 0.5;
+          gridWidth = scrollWide
+              ? _timeColWidth + colW * dayCount
+              : available;
+        }
 
         final grid = DecoratedBox(
+          key: ValueKey('agenda_grid_${rangeStart.toIso8601String()}_$dayCount'),
           decoration: BoxDecoration(
             color: AppVisual.surface,
             border: Border.all(color: AppVisual.border.withValues(alpha: 0.78)),
@@ -746,14 +821,16 @@ class _WeekAgendaGrid extends StatelessWidget {
                                     alignment: Alignment.topRight,
                                     child: Padding(
                                       padding: const EdgeInsets.only(
-                                        right: 6,
+                                        right: 4,
                                         top: 4,
                                       ),
                                       child: Text(
-                                        '${h.toString().padLeft(2, '0')}:00',
+                                        fitExact
+                                            ? h.toString().padLeft(2, '0')
+                                            : '${h.toString().padLeft(2, '0')}:00',
                                         style: textTheme.labelSmall?.copyWith(
                                           color: AppVisual.inkMuted,
-                                          fontSize: 10,
+                                          fontSize: fitExact ? 9 : 10,
                                           fontWeight: FontWeight.w700,
                                           height: 1,
                                         ),
@@ -772,6 +849,7 @@ class _WeekAgendaGrid extends StatelessWidget {
                       day: days[dayIndex],
                       dayIndex: dayIndex,
                       width: colW,
+                      headerHeight: _dayHeaderHeight,
                       gridHeight: gridHeight,
                       startHour: startHour,
                       endHour: endHour,
@@ -780,6 +858,7 @@ class _WeekAgendaGrid extends StatelessWidget {
                           days[dayIndex].year == todayDate.year &&
                           days[dayIndex].month == todayDate.month &&
                           days[dayIndex].day == todayDate.day,
+                      holiday: ItalianNationalHolidays.on(days[dayIndex]),
                       items: _forDay(days[dayIndex]),
                       onEmptySlotTap: onEmptySlotTap,
                       positionBlock: (context, placement) => _positionedBlock(
@@ -795,7 +874,11 @@ class _WeekAgendaGrid extends StatelessWidget {
           ),
         );
 
+        // Key sul pad: al cambio periodo ricrea lo scroll e azzera offset residui.
         return Padding(
+          key: ValueKey(
+            'agenda_pad_${rangeStart.toIso8601String()}_$dayCount',
+          ),
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           child: SingleChildScrollView(
             child: scrollWide
@@ -1034,11 +1117,13 @@ class _DayColumn extends StatelessWidget {
     required this.day,
     required this.dayIndex,
     required this.width,
+    required this.headerHeight,
     required this.gridHeight,
     required this.startHour,
     required this.endHour,
     required this.hourHeight,
     required this.isToday,
+    this.holiday,
     required this.items,
     this.onEmptySlotTap,
     required this.positionBlock,
@@ -1047,11 +1132,13 @@ class _DayColumn extends StatelessWidget {
   final DateTime day;
   final int dayIndex;
   final double width;
+  final double headerHeight;
   final double gridHeight;
   final int startHour;
   final int endHour;
   final double hourHeight;
   final bool isToday;
+  final ItalianNationalHoliday? holiday;
   final List<GuidanceListItem> items;
   final void Function(DateTime day, int hour)? onEmptySlotTap;
   final Widget Function(
@@ -1089,6 +1176,8 @@ class _DayColumn extends StatelessWidget {
               ),
               dayNum: day.day,
               isToday: isToday,
+              holidayName: holiday?.name,
+              height: headerHeight,
               backgroundColor: _columnTint,
             ),
             SizedBox(
@@ -1222,28 +1311,44 @@ class _DayHeader extends StatelessWidget {
     required this.weekday,
     required this.dayNum,
     required this.isToday,
+    required this.height,
+    this.holidayName,
     this.backgroundColor,
   });
 
   final String weekday;
   final int dayNum;
   final bool isToday;
+  final double height;
+  final String? holidayName;
   final Color? backgroundColor;
+
+  static const Color _holidayTint = Color(0xFFFFF1E8);
+  static const Color _holidayInk = Color(0xFF9A3412);
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final hasHoliday = holidayName != null && holidayName!.isNotEmpty;
+    final Color headerBg;
+    if (hasHoliday) {
+      headerBg = _holidayTint;
+    } else if (isToday) {
+      headerBg = AppVisual.logoBlue.withValues(alpha: 0.14);
+    } else {
+      headerBg = backgroundColor ?? AppVisual.surface;
+    }
+
     return Container(
-      height: 36,
+      height: height,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isToday
-            ? AppVisual.logoBlue.withValues(alpha: 0.14)
-            : backgroundColor ?? AppVisual.surface,
+        color: headerBg,
         border: Border(
           bottom: BorderSide(color: AppVisual.border.withValues(alpha: 0.78)),
         ),
       ),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
@@ -1252,7 +1357,9 @@ class _DayHeader extends StatelessWidget {
             weekday,
             style: textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w700,
-              color: isToday ? AppVisual.logoBlue : AppVisual.inkMuted,
+              color: hasHoliday
+                  ? _holidayInk
+                  : (isToday ? AppVisual.logoBlue : AppVisual.inkMuted),
               fontSize: 10,
               height: 1,
             ),
@@ -1263,12 +1370,31 @@ class _DayHeader extends StatelessWidget {
             '$dayNum',
             style: textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w800,
-              color: isToday ? AppVisual.logoBlueDeep : BackofficeUiTokens.text,
+              color: hasHoliday
+                  ? _holidayInk
+                  : (isToday
+                        ? AppVisual.logoBlueDeep
+                        : BackofficeUiTokens.text),
               height: 1,
               fontSize: 13,
             ),
             maxLines: 1,
           ),
+          if (hasHoliday) ...[
+            const SizedBox(height: 2),
+            Text(
+              holidayName!,
+              textAlign: TextAlign.center,
+              style: textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: _holidayInk.withValues(alpha: 0.92),
+                fontSize: 8,
+                height: 1.05,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ],
       ),
     );

@@ -5,6 +5,7 @@ import '../../domain/backoffice/backoffice.dart';
 import '../../repositories/backoffice/backoffice_registry.dart';
 import '../../theme/app_visual_tokens.dart';
 import '../../widgets/backoffice/student_360_detail_view.dart';
+import '../../widgets/branded_app_bar_title.dart';
 
 /// Scheda 360 a schermo intero — apertura diretta senza elenco allievi.
 class Student360DirectPage extends StatefulWidget {
@@ -74,11 +75,9 @@ class _Student360DirectPageState extends State<Student360DirectPage> {
 
     return Scaffold(
       backgroundColor: AppVisual.canvas,
-      appBar: AppBar(
-        backgroundColor: AppVisual.logoBlue,
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        title: const Text('Scheda 360'),
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Scheda 360',
       ),
       body: SafeArea(
         top: false,

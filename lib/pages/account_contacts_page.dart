@@ -9,7 +9,6 @@ import '../theme/app_visual_tokens.dart';
 class AccountContactsPage extends StatelessWidget {
   const AccountContactsPage({super.key});
 
-  static const Color _primaryColor = AppVisual.logoBlue;
   static const Color _backgroundColor = AppVisual.canvas;
   static const Color _textPrimaryColor = AppVisual.ink;
 

@@ -17,7 +17,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Accedi con QR Code'), findsWidgets);
+    expect(find.text('QR per computer'), findsWidgets);
     expect(find.text('Come funziona'), findsOneWidget);
     expect(find.textContaining('Collega un computer'), findsWidgets);
     expect(find.text('Torna all’accesso'), findsWidgets);

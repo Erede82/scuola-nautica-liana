@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../theme/app_visual_tokens.dart';
 import '../widgets/branded_app_bar_title.dart';
 
 /// Scanner QR Web/PWA (Safari iOS incluso quando getUserMedia è disponibile).

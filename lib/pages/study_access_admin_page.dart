@@ -530,37 +530,56 @@ class _StudyAccessAdminPageState extends State<StudyAccessAdminPage>
               color: StudyAccessAdminPage._primaryColor,
               child: _buildTabBar(),
             ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(
-              spacing: 4,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+            child: Row(
               children: [
-                if (_selectedStudentId != null)
-                  TextButton(
-                    key: const Key('practice_open_fresh_cycle'),
-                    style: TextButton.styleFrom(
+                if (_selectedStudentId != null) ...[
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const Key('practice_open_fresh_cycle'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                        foregroundColor: AppVisual.ink,
+                        side: BorderSide(
+                          color: AppVisual.border.withValues(alpha: 0.85),
+                        ),
+                      ),
+                      onPressed: _openFreshPracticeCycle,
+                      child: const Text(
+                        'Nuovo ciclo',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: OutlinedButton(
+                    key: const Key('practice_cycle_requests_open'),
+                    style: OutlinedButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
+                        horizontal: 8,
+                        vertical: 8,
                       ),
                       foregroundColor: AppVisual.ink,
+                      side: BorderSide(
+                        color: AppVisual.border.withValues(alpha: 0.85),
+                      ),
                     ),
-                    onPressed: _openFreshPracticeCycle,
-                    child: const Text('Nuovo ciclo pulito'),
-                  ),
-                TextButton(
-                  key: const Key('practice_cycle_requests_open'),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
+                    onPressed: _openPracticeRequests,
+                    child: const Text(
+                      'Richieste allenamento',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    foregroundColor: AppVisual.ink,
                   ),
-                  onPressed: _openPracticeRequests,
-                  child: const Text('Richieste nuovo allenamento'),
                 ),
               ],
             ),
@@ -1459,22 +1478,13 @@ class _LessonSheetsTab extends StatelessWidget {
         .toList(growable: false);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
       children: [
-        Text(
-          'Verde = lezione sbloccata · Rosso = bloccata · Arancione = stato parziale. '
-          'Un tap aggiorna tutte le schede della lezione.',
-          style: textTheme.bodySmall?.copyWith(
-            color: _textPrimaryColor.withValues(alpha: 0.75),
-            height: 1.4,
-          ),
-        ),
-        const SizedBox(height: 12),
         LessonStudyAccessSummaryPills(
           sheetUnlocks: view.studyProgress.sheetUnlocks,
           categoryId: categoryId,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         LessonStudyAccessLessonGrid(
           children: [
             for (final lesson in lessons)

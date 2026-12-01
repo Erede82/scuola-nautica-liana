@@ -247,7 +247,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sblocca = find.widgetWithText(FilledButton, 'Sblocca');
+      final sblocca = find.text('Sblocca');
       expect(sblocca, findsWidgets);
       await tester.ensureVisible(sblocca.first);
       await tester.pumpAndSettle();

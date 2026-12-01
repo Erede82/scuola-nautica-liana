@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scuola_nautica_liana/domain/backoffice/backoffice.dart';
 import 'package:scuola_nautica_liana/domain/staff/staff_school_role.dart';
 import 'package:scuola_nautica_liana/pages/backoffice/accounting_payments_directory_page.dart';
 import 'package:scuola_nautica_liana/pages/backoffice/guidance_appointments_directory_page.dart';
@@ -8,7 +7,6 @@ import 'package:scuola_nautica_liana/pages/backoffice/practice_dossiers_director
 import 'package:scuola_nautica_liana/pages/backoffice/school_management_shell_page.dart';
 import 'package:scuola_nautica_liana/pages/backoffice/video_courses_admin_page.dart';
 import 'package:scuola_nautica_liana/pages/study_access_admin_page.dart';
-import 'package:scuola_nautica_liana/repositories/backoffice/backoffice_repository_mock.dart';
 import 'package:scuola_nautica_liana/services/staff_access_service.dart';
 
 void _staffAdmin() {
@@ -173,25 +171,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Guide: ricerca telefono filtra elenco practiceSea', (
-    tester,
-  ) async {
+  testWidgets('Guide: agenda mobile carica con nav 3 giorni', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() async {
       await tester.binding.setSurfaceSize(null);
     });
-
-    final repo = BackofficeRepositoryMock();
-    final now = DateTime.now();
-    await repo.addGuidanceAppointment(
-      studentId: 'stu-demo-lucia-001',
-      lessonDate: now,
-      startTime: DateTime(now.year, now.month, now.day, 10),
-      endTime: DateTime(now.year, now.month, now.day, 12),
-      instructorName: 'Istruttore Test',
-      lessonType: GuidanceLessonType.practiceSea,
-      notes: 'Slot test ricerca telefono',
-    );
 
     await tester.pumpWidget(
       _wrap(
@@ -203,22 +187,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final search = find.byWidgetPredicate(
-      (w) =>
-          w is TextField &&
-          (w.decoration?.hintText?.toLowerCase().contains('allievo') ?? false),
-    );
-    expect(search, findsOneWidget);
-
-    await _enterSearch(tester, search, '3200000001');
-    // Appuntamento nella settimana corrente → nome visibile in agenda.
-    expect(find.textContaining('Lucia'), findsWidgets);
-
-    await _enterSearch(tester, search, '3999999999');
-    expect(find.textContaining('Nessuna guida in elenco'), findsOneWidget);
-
-    await _enterSearch(tester, search, 'Lucia');
-    expect(find.textContaining('Lucia'), findsWidgets);
+    // Ricerca telefono rimossa dalla toolbar agenda; resta navigazione periodo.
+    expect(find.byKey(const Key('agenda_nav_prev')), findsOneWidget);
+    expect(find.byKey(const Key('agenda_nav_next')), findsOneWidget);
+    expect(find.byKey(const Key('agenda_nav_today')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

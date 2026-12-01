@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -61,6 +62,12 @@ class _LoginPageState extends State<LoginPage> {
   bool _obscure = true;
   bool _loading = false;
   bool _edgeBackHandled = false;
+
+  /// Altezza layout “pre-tastiera” su mobile web: iOS Safari/PWA restringe
+  /// `MediaQuery.size.height` all’apertura tastiera (viewInsets spesso 0),
+  /// causando rebuild + riconnessione IME (lag / blocco percepito).
+  double? _stableViewportHeight;
+  double? _stableViewportWidth;
 
   StudentAuthRepository get _auth =>
       widget.authRepository ?? studentAuthRepository;
@@ -233,34 +240,79 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Diagnosi collaudo iPhone (Flutter Web / Safari / PWA):
+    // A ritardo caratteri + D pagina che si sposta: window/visualViewport
+    // restringe MediaQuery.size.height a ogni apertura tastiera; su web
+    // viewInsets.bottom è spesso 0 → removeViewInsets da solo non basta.
+    // B/C: il reflow può riconnettere l’IME e far perdere fluidità/focus.
+    // Correzione: congelare l’altezza layout al massimo visto per quella
+    // larghezza; aggiornare solo su cambio width (rotazione) o height maggiore.
+    final mq = MediaQuery.of(context);
+    final width = mq.size.width;
+    final isNarrowWeb = kIsWeb && width < LoginPage.tabletMinWidth;
+
+    if (isNarrowWeb) {
+      final widthChanged =
+          _stableViewportWidth == null || _stableViewportWidth != width;
+      if (widthChanged) {
+        _stableViewportWidth = width;
+        _stableViewportHeight = mq.size.height;
+      } else if (_stableViewportHeight == null ||
+          mq.size.height > _stableViewportHeight!) {
+        _stableViewportHeight = mq.size.height;
+      }
+    } else {
+      _stableViewportHeight = null;
+      _stableViewportWidth = null;
+    }
+
+    final frozenHeight = isNarrowWeb
+        ? (_stableViewportHeight ?? mq.size.height)
+        : mq.size.height;
+
+    Widget scaffold = Scaffold(
+      backgroundColor: _backgroundColor,
+      // Su mobile web: niente resize Scaffold → form stabile mentre si digita.
+      resizeToAvoidBottomInset: !isNarrowWeb,
+      appBar: lianaAppBar(
+        context: context,
+        title: 'Accedi',
+        automaticallyImplyLeading: false,
+        leading: BackButton(key: _loginBackKey, color: Colors.white),
+      ),
+      body: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.disabled,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            if (w >= LoginPage.desktopSplitMinWidth) {
+              return _buildDesktopSplit(context, constraints);
+            }
+            if (w >= LoginPage.tabletMinWidth) {
+              return _buildCenteredCardLayout(context, showBrandLogo: true);
+            }
+            return _buildMobileColumn(context);
+          },
+        ),
+      ),
+    );
+
+    if (isNarrowWeb) {
+      scaffold = MediaQuery(
+        data: mq.copyWith(
+          size: Size(width, frozenHeight),
+          viewInsets: EdgeInsets.zero,
+        ),
+        child: scaffold,
+      );
+    }
+
     return Focus(
       skipTraversal: true,
       canRequestFocus: false,
       onKeyEvent: _onLoginKeyEvent,
-      child: Scaffold(
-        backgroundColor: _backgroundColor,
-        appBar: lianaAppBar(
-          context: context,
-          title: 'Accedi',
-          automaticallyImplyLeading: false,
-          leading: BackButton(key: _loginBackKey, color: Colors.white),
-        ),
-        body: Form(
-          key: _formKey,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              if (width >= LoginPage.desktopSplitMinWidth) {
-                return _buildDesktopSplit(context, constraints);
-              }
-              if (width >= LoginPage.tabletMinWidth) {
-                return _buildCenteredCardLayout(context, showBrandLogo: true);
-              }
-              return _buildMobileColumn(context);
-            },
-          ),
-        ),
-      ),
+      child: scaffold,
     );
   }
 
@@ -435,54 +487,61 @@ class _LoginPageState extends State<LoginPage> {
 
   Widget _buildMobileColumn(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    // Isola il form dai cambiamenti di viewInsets (tastiera iOS): niente rebuild
+    // di logo/padding mentre si digita. Classificazione collaudo: D (pagina che
+    // si sposta) + A (ritardo caratteri da reflow).
     return KeyedSubtree(
       key: const Key('login_mobile_column'),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final logoWidth = (constraints.maxWidth * 0.55).clamp(
-                150.0,
-                210.0,
-              );
-              final cacheWidth = constraints.maxWidth >= 1200
-                  ? null
-                  : (logoWidth * MediaQuery.devicePixelRatioOf(context) * 1.15)
-                        .round()
-                        .clamp(300, 480);
-              return Center(
-                child: Image.asset(
-                  AppBranding.logoScuolaNauticaLianaBlue,
-                  width: logoWidth,
-                  fit: BoxFit.contain,
-                  cacheWidth: cacheWidth,
-                  filterQuality: FilterQuality.high,
-                  semanticLabel: AppBranding.schoolName,
-                  errorBuilder: (context, error, stackTrace) => Text(
-                    AppBranding.schoolName,
-                    textAlign: TextAlign.center,
-                    style: textTheme.titleLarge?.copyWith(
-                      color: _textPrimaryColor,
-                      fontWeight: FontWeight.w800,
+      child: MediaQuery.removeViewInsets(
+        removeBottom: true,
+        context: context,
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final logoWidth = (constraints.maxWidth * 0.55).clamp(
+                    150.0,
+                    210.0,
+                  );
+                  return Center(
+                    child: RepaintBoundary(
+                      child: Image.asset(
+                        AppBranding.logoScuolaNauticaLianaBlue,
+                        width: logoWidth,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
+                        semanticLabel: AppBranding.schoolName,
+                        errorBuilder: (context, error, stackTrace) => Text(
+                          AppBranding.schoolName,
+                          textAlign: TextAlign.center,
+                          style: textTheme.titleLarge?.copyWith(
+                            color: _textPrimaryColor,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Accedi con le credenziali usate in fase di registrazione.',
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: _textPrimaryColor.withValues(alpha: 0.85),
+                  height: 1.45,
                 ),
-              );
-            },
+              ),
+              const SizedBox(height: 28),
+              ..._buildCredentialFields(context),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            'Accedi con le credenziali usate in fase di registrazione.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodyMedium?.copyWith(
-              color: _textPrimaryColor.withValues(alpha: 0.85),
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 28),
-          ..._buildCredentialFields(context),
-        ],
+        ),
       ),
     );
   }
@@ -551,63 +610,84 @@ class _LoginPageState extends State<LoginPage> {
   /// Campi + CTA condivisi (unica logica form).
   List<Widget> _buildCredentialFields(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    // Web/iOS: scrollPadding zero evita ensureVisible aggressivo; autofillHints
+    // vuoti riducono interferenza Password Manager (lag/main-thread).
+    const fieldScrollPadding = EdgeInsets.zero;
+    final emailHints = kIsWeb
+        ? const <String>[]
+        : const [AutofillHints.username, AutofillHints.email];
+    final passwordHints =
+        kIsWeb ? const <String>[] : const [AutofillHints.password];
     return [
-      TextFormField(
-        key: const Key('login_email_field'),
-        controller: _emailCtrl,
-        focusNode: _emailFocus,
-        keyboardType: TextInputType.emailAddress,
-        textCapitalization: TextCapitalization.none,
-        autocorrect: false,
-        enableSuggestions: false,
-        autofillHints: const [AutofillHints.username, AutofillHints.email],
-        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
-        decoration: _decoration('Email'),
-        textInputAction: TextInputAction.next,
-        onFieldSubmitted: (_) {
-          if (_loading) return;
-          _passwordFocus.requestFocus();
-        },
-        validator: (v) {
-          final t = v?.trim() ?? '';
-          if (t.isEmpty) return 'Inserisci l’email.';
-          if (!_emailRegex.hasMatch(t)) {
-            return 'Inserisci un’email valida.';
-          }
-          return null;
-        },
-      ),
-      const SizedBox(height: 14),
-      TextFormField(
-        key: const Key('login_password_field'),
-        controller: _passwordCtrl,
-        focusNode: _passwordFocus,
-        obscureText: _obscure,
-        autofillHints: const [AutofillHints.password],
-        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
-        decoration: _decoration('Password').copyWith(
-          suffixIcon: IconButton(
-            key: const Key('login_password_visibility'),
-            focusNode: _visibilityFocus,
-            icon: Icon(
-              _obscure
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              color: _primaryColor.withValues(alpha: 0.7),
-            ),
-            onPressed: () => setState(() => _obscure = !_obscure),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            key: const Key('login_email_field'),
+            controller: _emailCtrl,
+            focusNode: _emailFocus,
+            keyboardType: TextInputType.emailAddress,
+            textCapitalization: TextCapitalization.none,
+            autocorrect: false,
+            enableSuggestions: false,
+            smartDashesType: SmartDashesType.disabled,
+            smartQuotesType: SmartQuotesType.disabled,
+            spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
+            autofillHints: emailHints,
+            scrollPadding: fieldScrollPadding,
+            decoration: _decoration('Email'),
+            textInputAction: TextInputAction.next,
+            onFieldSubmitted: (_) {
+              if (_loading) return;
+              _passwordFocus.requestFocus();
+            },
+            validator: (v) {
+              final t = v?.trim() ?? '';
+              if (t.isEmpty) return 'Inserisci l’email.';
+              if (!_emailRegex.hasMatch(t)) {
+                return 'Inserisci un’email valida.';
+              }
+              return null;
+            },
           ),
-        ),
-        textInputAction: TextInputAction.done,
-        onFieldSubmitted: (_) {
-          if (_loading) return;
-          FocusManager.instance.primaryFocus?.unfocus();
-          _submit();
-        },
-        validator: (v) {
-          if (v == null || v.isEmpty) return 'Inserisci la password.';
-          return null;
-        },
+          const SizedBox(height: 14),
+          TextFormField(
+            key: const Key('login_password_field'),
+            controller: _passwordCtrl,
+            focusNode: _passwordFocus,
+            obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            smartDashesType: SmartDashesType.disabled,
+            smartQuotesType: SmartQuotesType.disabled,
+            spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
+            autofillHints: passwordHints,
+            scrollPadding: fieldScrollPadding,
+            decoration: _decoration('Password').copyWith(
+              suffixIcon: IconButton(
+                key: const Key('login_password_visibility'),
+                focusNode: _visibilityFocus,
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: _primaryColor.withValues(alpha: 0.7),
+                ),
+                onPressed: () => setState(() => _obscure = !_obscure),
+              ),
+            ),
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) {
+              if (_loading) return;
+              FocusManager.instance.primaryFocus?.unfocus();
+              _submit();
+            },
+            validator: (v) {
+              if (v == null || v.isEmpty) return 'Inserisci la password.';
+              return null;
+            },
+          ),
+        ],
       ),
       Align(
         alignment: Alignment.centerRight,
@@ -677,12 +757,12 @@ class _LoginPageState extends State<LoginPage> {
           key: const Key('login_qr_code'),
           onPressed: _loading ? null : () => showAccediDaPcBottomSheet(context),
           icon: Icon(
-            Icons.qr_code_scanner_rounded,
+            Icons.qr_code_2_rounded,
             color: _primaryColor.withValues(alpha: 0.9),
             size: 22,
           ),
           label: Text(
-            'Usa QR code',
+            'Mostra QR per questo computer',
             style: textTheme.labelLarge?.copyWith(
               color: _primaryColor,
               fontWeight: FontWeight.w700,

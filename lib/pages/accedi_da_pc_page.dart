@@ -52,7 +52,7 @@ class AccediDaPcPage extends StatelessWidget {
       backgroundColor: _AccediPalette.ivory,
       appBar: lianaAppBar(
         context: context,
-        title: 'Accedi con QR Code',
+        title: 'QR per computer',
       ),
       body: SafeArea(
         child: LayoutBuilder(

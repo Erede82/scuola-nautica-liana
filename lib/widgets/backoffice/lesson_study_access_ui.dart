@@ -68,6 +68,10 @@ class LessonStudyAccessStatus {
 
   String get primaryActionLabel =>
       isUnlockedForAction ? 'Blocca lezione' : 'Sblocca lezione';
+
+  /// Etichetta breve per il controllo stato/azione compatto.
+  String get compactActionLabel =>
+      isUnlockedForAction ? 'Blocca' : 'Sblocca';
 }
 
 LessonStudyAccessStatus resolveLessonSheetAccessStatus({
@@ -152,6 +156,7 @@ class LessonStudyAccessLessonCard extends StatelessWidget {
     this.onPrimaryAction,
     this.compactActionLabel = false,
     this.margin = const EdgeInsets.only(bottom: 10),
+    this.showSubtitle = false,
   });
 
   final String lessonTitle;
@@ -163,27 +168,30 @@ class LessonStudyAccessLessonCard extends StatelessWidget {
   final bool compactActionLabel;
   final EdgeInsetsGeometry margin;
 
+  /// Descrizione sotto il titolo (disattivata di default: stato già nel badge).
+  final bool showSubtitle;
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final actionLabel = compactActionLabel
-        ? (status.isUnlockedForAction ? 'Blocca' : 'Sblocca')
+    final actionLabel = compactActionLabel || onPrimaryAction != null
+        ? status.compactActionLabel
         : status.primaryActionLabel;
 
     return Container(
       margin: margin,
       decoration: BoxDecoration(
         color: status.backgroundColor,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: status.borderColor),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: Text(
@@ -191,39 +199,31 @@ class LessonStudyAccessLessonCard extends StatelessWidget {
                     style: textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: AppVisual.ink,
-                      height: 1.25,
+                      height: 1.2,
+                      fontSize: 14,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                _StatusBadge(status: status, saving: saving),
+                const SizedBox(width: 8),
+                if (onPrimaryAction != null)
+                  _StatusActionChip(
+                    status: status,
+                    saving: saving,
+                    actionLabel: saving ? 'Salvataggio…' : actionLabel,
+                    onPressed: saving ? null : onPrimaryAction,
+                  )
+                else
+                  _StatusBadge(status: status, saving: saving),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              status.subtitle,
-              style: textTheme.bodyMedium?.copyWith(
-                color: AppVisual.ink.withValues(alpha: 0.78),
-                height: 1.35,
-              ),
-            ),
-            if (onPrimaryAction != null) ...[
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: saving ? null : onPrimaryAction,
-                icon: saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(
-                        status.isUnlockedForAction
-                            ? Icons.lock_rounded
-                            : Icons.lock_open_rounded,
-                        size: 18,
-                      ),
-                label: Text(saving ? 'Salvataggio…' : actionLabel),
+            if (showSubtitle) ...[
+              const SizedBox(height: 6),
+              Text(
+                status.subtitle,
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppVisual.ink.withValues(alpha: 0.78),
+                  height: 1.3,
+                ),
               ),
             ],
           ],
@@ -239,7 +239,7 @@ class LessonStudyAccessLessonGrid extends StatelessWidget {
     super.key,
     required this.children,
     this.twoColumnMinWidth = 720,
-    this.spacing = 12,
+    this.spacing = 8,
   });
 
   final List<Widget> children;
@@ -289,6 +289,74 @@ class LessonStudyAccessLessonGrid extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Controllo unico stato + azione (Sblocca / Blocca).
+class _StatusActionChip extends StatelessWidget {
+  const _StatusActionChip({
+    required this.status,
+    required this.saving,
+    required this.actionLabel,
+    required this.onPressed,
+  });
+
+  final LessonStudyAccessStatus status;
+  final bool saving;
+  final String actionLabel;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final color = status.badgeColor;
+    return Material(
+      color: color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        key: const Key('lesson_study_access_status_action'),
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: color.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (saving)
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: color,
+                  ),
+                )
+              else
+                Icon(
+                  status.isUnlockedForAction
+                      ? Icons.lock_rounded
+                      : Icons.lock_open_rounded,
+                  size: 14,
+                  color: color,
+                ),
+              const SizedBox(width: 5),
+              Text(
+                actionLabel,
+                style: textTheme.labelMedium?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

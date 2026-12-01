@@ -21,7 +21,6 @@ class GuidaPage extends StatefulWidget {
 }
 
 class _GuidaPageState extends State<GuidaPage> {
-  static const Color _primaryColor = AppVisual.logoBlue;
   static const Color _backgroundColor = AppVisual.canvas;
   static const Color _textPrimaryColor = AppVisual.ink;
 

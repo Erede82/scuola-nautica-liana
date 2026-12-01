@@ -47,7 +47,6 @@ class QuizSheetDetailPage extends StatefulWidget {
 }
 
 class _QuizSheetDetailPageState extends State<QuizSheetDetailPage> {
-  static const Color _primaryColor = QuizPlayerVisual.accent;
   static const Color _backgroundColor = QuizPlayerVisual.pageBackground;
 
   @override

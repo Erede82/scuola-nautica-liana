@@ -1011,7 +1011,7 @@ class _AdminDrawer extends StatelessWidget {
                 // solo studente: l’admin non eleva privilegi da questa voce.
                 _DrawerItem(
                   icon: Icons.qr_code_2_rounded,
-                  label: 'QR Code',
+                  label: 'QR per computer',
                   onTap: () {
                     final nav = Navigator.of(context);
                     nav.pop();

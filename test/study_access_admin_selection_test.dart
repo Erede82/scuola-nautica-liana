@@ -233,11 +233,13 @@ void main() {
       );
 
       final luciaColumn = _cardColumn(tester, list, 'Lucia Bianchi');
-      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(2));
+      // Contatto unico (phone·email): un solo spacer sotto il nome.
+      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(1));
       expect(luciaColumn.children.last, isA<Text>());
 
       final marcoColumn = _cardColumn(tester, list, 'Marco Verdi');
-      expect(marcoColumn.children.whereType<SizedBox>(), hasLength(3));
+      // Contatto + badge pratica → due spacer.
+      expect(marcoColumn.children.whereType<SizedBox>(), hasLength(2));
       expect(marcoColumn.children.last, isNot(isA<SizedBox>()));
 
       final selectedCard = tester.widget<Material>(
@@ -464,14 +466,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Primary unlock/lock button on first lesson card.
-      final action = find.widgetWithText(FilledButton, 'Sblocca lezione');
-      final lockAction = find.widgetWithText(FilledButton, 'Blocca lezione');
-      final button = action.evaluate().isNotEmpty ? action : lockAction;
-      expect(button, findsWidgets);
+      // Controllo compatto stato/azione sulla card lezione.
+      final action = find.text('Sblocca');
+      final lockAction = find.text('Blocca');
+      final chip = action.evaluate().isNotEmpty ? action : lockAction;
+      expect(chip, findsWidgets);
 
-      await tester.ensureVisible(button.first);
-      await tester.tap(button.first);
+      await tester.ensureVisible(chip.first);
+      await tester.tap(chip.first);
       await tester.pumpAndSettle();
 
       expect(repo.lessonMutations, 1);
@@ -586,7 +588,7 @@ void main() {
       expect(
         find.descendant(
           of: marcoCard,
-          matching: find.text('marco.verdi@example.com'),
+          matching: find.textContaining('marco.verdi@example.com'),
         ),
         findsOneWidget,
       );
@@ -631,7 +633,8 @@ void main() {
       final luciaColumn = tester.widget<Column>(
         find.descendant(of: luciaCard, matching: find.byType(Column)).first,
       );
-      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(2));
+      // Nome + contatto (SizedBox 4) + Cambia allievo.
+      expect(luciaColumn.children.whereType<SizedBox>(), hasLength(1));
       expect(luciaColumn.children.last, isA<Align>());
       expect(find.text('Accessi studio — segreteria'), findsNothing);
       expect(
@@ -667,7 +670,7 @@ void main() {
 
         expect(find.text('Cambia allievo'), findsOneWidget, reason: '$size');
         expect(
-          find.text('marco.verdi@example.com'),
+          find.textContaining('marco.verdi@example.com'),
           findsOneWidget,
           reason: '$size',
         );
@@ -738,7 +741,10 @@ void main() {
             .getSize(find.byKey(const Key('study_access_student_list')))
             .width;
         expect(width, inInclusiveRange(280, 320), reason: '$size');
-        expect(find.text('lucia.bianchi@example.com'), findsWidgets);
+        expect(
+          find.textContaining('lucia.bianchi@example.com'),
+          findsWidgets,
+        );
         expect(
           find.byKey(const Key('study_access_detail_pane')),
           findsOneWidget,
