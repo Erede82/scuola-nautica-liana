@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Flutter Web STAGING — QR universale + idle 8/10.
+# Build Flutter Web STAGING — QR universale + idle 4/5.
 # NON deploya. NON tocca produzione. NON migrazioni/Edge.
 # school_kiosk / SCHOOL_PC_COLLAUDO: OFF (gate permanente false).
 set -euo pipefail

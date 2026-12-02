@@ -36,7 +36,7 @@ Mai pubblicare marketing su `app` / `app-rc`.
 - [ ] Login iPhone / sessione personale dopo standby
 - [ ] Logout volontario iPhone: semantica approvata (nessuna revoca PC automatica non richiesta)
 - [ ] QR studente: create → approve → exchange
-- [ ] Timeout PC idle 10m e absolute 12h
+- [ ] Timeout PC idle 5m (avviso 4m) e absolute 12h
 - [ ] Uscita Mac dopo timeout; nessun rientro senza auth
 - [ ] Revoca PC da iPhone; iPhone resta connesso
 - [ ] Elenco «Computer collegati» solo sessioni effettivamente attive

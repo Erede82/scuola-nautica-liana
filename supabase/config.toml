@@ -1,0 +1,9 @@
+# Config locale progetto Supabase (staging link: bpnwxkhtyirivspbyabt).
+# Non contiene segreti.
+
+# Custom Access Token Hook: Auth invoca la function con firma webhook
+# (Standard Webhooks), NON con Authorization Bearer utente.
+# verify_jwt deve restare false; altrimenti GoTrue fallisce con
+# "Hook requires authorization token" / unexpected_failure sul login ordinario.
+[functions.auth-access-token-liana-pc]
+verify_jwt = false

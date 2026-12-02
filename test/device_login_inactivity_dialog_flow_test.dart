@@ -6,7 +6,7 @@ import 'package:scuola_nautica_liana/services/device_login_pc_session_guard.dart
 import 'package:scuola_nautica_liana/widgets/device_login/device_login_inactivity_dialog.dart';
 import 'package:scuola_nautica_liana/widgets/device_login/school_pc_session_chrome.dart';
 
-/// Timer accelerati SOLO in test (8s/10s). Non nella build allievi.
+/// Timer accelerati SOLO in test (4s/5s). Non nella build allievi.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -18,7 +18,7 @@ void main() {
     DeviceLoginPcSessionGuard.instance.disarm();
   });
 
-  testWidgets('chrome senza barra; home visibile; avviso a 8s via override', (
+  testWidgets('chrome senza barra; home visibile; avviso a 4s via override', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -34,8 +34,8 @@ void main() {
     DeviceLoginPcSessionGuard.instance.arm(
       pcSessionId: 'pc-test-idle',
       sessionMode: 'standard',
-      inactivityTimeout: const Duration(seconds: 10),
-      warningBeforeLogout: const Duration(seconds: 2),
+      inactivityTimeout: const Duration(seconds: 5),
+      warningBeforeLogout: const Duration(seconds: 1),
       onInactivityWarning: () => warningHits++,
     );
     await tester.pumpAndSettle();
@@ -45,12 +45,12 @@ void main() {
     expect(find.text('Sessione computer'), findsNothing);
     expect(find.text('Esci'), findsNothing);
 
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 4));
     expect(warningHits, 1);
 
     DeviceLoginPcSessionGuard.instance.noteActivity();
     warningHits = 0;
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 4));
     expect(warningHits, 1);
 
     DeviceLoginPcSessionGuard.instance.disarm();
@@ -58,7 +58,7 @@ void main() {
     expect(find.text('HOME'), findsOneWidget);
   });
 
-  testWidgets('logout a 10s complessivi (non 10s dopo avviso)', (tester) async {
+  testWidgets('logout a 5s complessivi (non 5s dopo avviso)', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         navigatorKey: appRootNavigatorKey,
@@ -72,17 +72,17 @@ void main() {
     DeviceLoginPcSessionGuard.instance.arm(
       pcSessionId: 'pc-test-logout',
       sessionMode: 'standard',
-      inactivityTimeout: const Duration(seconds: 10),
-      warningBeforeLogout: const Duration(seconds: 2),
+      inactivityTimeout: const Duration(seconds: 5),
+      warningBeforeLogout: const Duration(seconds: 1),
       onInactivityWarning: () => warningHits++,
     );
     await tester.pump();
 
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 4));
     expect(warningHits, 1);
     expect(DeviceLoginPcSessionGuard.instance.isArmed, isTrue);
 
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump(); // flush async forceLogout
     expect(DeviceLoginPcSessionGuard.instance.isArmed, isFalse);
   });
@@ -134,29 +134,29 @@ void main() {
       DeviceLoginPcSessionGuard.instance.arm(
         pcSessionId: 'pc-dup',
         sessionMode: 'standard',
-        inactivityTimeout: const Duration(seconds: 10),
-        warningBeforeLogout: const Duration(seconds: 2),
+        inactivityTimeout: const Duration(seconds: 5),
+        warningBeforeLogout: const Duration(seconds: 1),
         onInactivityWarning: () => warningHits++,
       );
     }
 
     armOnce();
     armOnce();
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 4));
     expect(warningHits, 1);
     DeviceLoginPcSessionGuard.instance.disarm();
     await tester.pump(); // cancella revoke poll / logout timer
   });
 
-  test('default produzione resta 8/10 minuti (non secondi)', () {
+  test('default produzione resta 4/5 minuti (non secondi)', () {
     expect(
       DeviceLoginPcSessionGuard.defaultInactivity,
-      const Duration(minutes: 10),
+      const Duration(minutes: 5),
     );
     expect(
       DeviceLoginPcSessionGuard.defaultInactivity -
           DeviceLoginPcSessionGuard.defaultWarningBefore,
-      const Duration(minutes: 8),
+      const Duration(minutes: 4),
     );
   });
 }

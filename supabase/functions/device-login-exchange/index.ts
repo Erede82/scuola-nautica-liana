@@ -224,8 +224,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const refreshTokenHash = await sha256Hex(`${pepper}:rt:${refreshToken}`);
 
-  // Idle 10m per ogni sessione QR-PC (standard + kiosk). school_kiosk resta OFF in UI.
-  let idleExpiresAt: string = new Date(Date.now() + 10 * 60_000).toISOString();
+  // Idle 5m per ogni sessione QR-PC (standard + kiosk). school_kiosk resta OFF in UI.
+  let idleExpiresAt: string = new Date(Date.now() + 5 * 60_000).toISOString();
   let pcSessionExpires: string;
   if (row.session_mode === "school_kiosk") {
     const mins = row.kiosk_ttl_minutes ?? 120;
@@ -233,6 +233,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   } else {
     // Tetto assoluto QR standard (anti-touch infinito). Nessun pairing postazione.
     pcSessionExpires = new Date(Date.now() + 12 * 60 * 60_000).toISOString();
+  }
+
+  // Fail-closed: non inserire mai sessioni PC senza scadenze obbligatorie.
+  if (!pcSessionExpires || !idleExpiresAt) {
+    return json({ ok: false, error: "expiry_required" }, 500);
   }
 
   // workstation_id opzionale da challenge.workstation_session_id

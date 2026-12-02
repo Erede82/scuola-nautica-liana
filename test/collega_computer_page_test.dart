@@ -17,7 +17,7 @@ void main() {
     );
   });
 
-  testWidgets('schermata essenziale: scanner senza Incolla/Verifica codice', (
+  testWidgets('schermata minimale: scanner + idle 5m, senza elenco/revoca', (
     tester,
   ) async {
     studentSession.value = StudentSession(
@@ -45,15 +45,20 @@ void main() {
 
     expect(find.text('Collega un computer'), findsWidgets);
     expect(
-      find.textContaining('Scansiona il QR mostrato sul computer'),
+      find.textContaining('Inquadra il QR mostrato sul computer'),
       findsOneWidget,
     );
     expect(find.byKey(const Key('collega_open_scanner')), findsOneWidget);
     expect(find.text('Apri scanner'), findsOneWidget);
+    expect(find.byKey(const Key('collega_idle_hint')), findsOneWidget);
+    expect(find.textContaining('5 minuti'), findsOneWidget);
+
+    expect(find.text('Computer collegati'), findsNothing);
+    expect(find.textContaining('Gestisci e revoca'), findsNothing);
+    expect(find.text('Revoca'), findsNothing);
+    expect(find.byKey(const Key('collega_pc_sessions_title')), findsNothing);
+    expect(find.byKey(const Key('collega_pc_sessions_expand')), findsNothing);
     expect(find.text('Incolla'), findsNothing);
     expect(find.text('Verifica codice'), findsNothing);
-    expect(find.byKey(const Key('collega_manual_code')), findsNothing);
-    // Senza pcSessionControl / Supabase: nessuna sezione sessioni.
-    expect(find.byKey(const Key('collega_pc_sessions_title')), findsNothing);
   });
 }

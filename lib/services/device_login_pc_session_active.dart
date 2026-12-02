@@ -4,7 +4,10 @@
 /// solo `revoked_at IS NULL` (non tocca i record storici). L’UI non deve
 /// mostrare sessioni già scadute per `expires_at` / `idle_expires_at`.
 ///
-/// Non cancella nulla sul server. Non altera timeout 10m/12h.
+/// Righe legacy senza `expires_at` non sono considerate attive in UI
+/// (difesa igienica; non sostituisce Hook/Edge/RLS).
+///
+/// Non cancella nulla sul server. Non altera timeout idle 5m / absolute 12h.
 abstract final class DeviceLoginPcSessionActive {
   /// True se la sessione è ancora utilizzabile ora.
   static bool isEffectivelyActive(
@@ -14,9 +17,11 @@ abstract final class DeviceLoginPcSessionActive {
     final clock = now ?? DateTime.now().toUtc();
     if (_isSet(session['revoked_at'])) return false;
     final expiresAt = _parseTs(session['expires_at']);
-    if (expiresAt != null && !expiresAt.isAfter(clock)) return false;
     final idleExpiresAt = _parseTs(session['idle_expires_at']);
-    if (idleExpiresAt != null && !idleExpiresAt.isAfter(clock)) return false;
+    // Fail-closed UI: entrambe le scadenze obbligatorie e future.
+    if (expiresAt == null || idleExpiresAt == null) return false;
+    if (!expiresAt.isAfter(clock)) return false;
+    if (!idleExpiresAt.isAfter(clock)) return false;
     return true;
   }
 

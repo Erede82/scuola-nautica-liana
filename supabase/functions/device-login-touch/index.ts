@@ -6,8 +6,12 @@
 // - Claim liana_pc + match auth_session_id (iPhone stesso utente → 403).
 // - Solo sessioni PC attive del chiamante (student_user_id = user.id).
 // - Rifiuta se revoked / expires_at scaduto / idle già scaduto.
-// - Nuovo idle = min(now+10m, expires_at) — non supera il tetto assoluto.
+// - Nuovo idle = min(now+5m, expires_at) — non supera il tetto assoluto.
 // - Rate limit: 1 touch / 20s per sessione (anti-spam; non prova umana).
+//
+// Touch richiede Bearer JWT PC (liana_pc) + match auth_session_id + ownership.
+// Polling/heartbeat/refresh JWT NON chiamano questo endpoint da soli:
+// il client lo invoca solo da noteActivity (pointer) o «Continua a studiare».
 //
 // LIMITE DOCUMENTATO: un client compromesso può inviare touch automatici e
 // mantenere viva la sessione fino a expires_at (standard 12h / kiosk TTL).
@@ -22,7 +26,7 @@ const corsHeaders: Record<string, string> = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const IDLE_MS = 10 * 60_000;
+const IDLE_MS = 5 * 60_000;
 const MIN_TOUCH_INTERVAL_MS = 20_000;
 
 function json(body: Record<string, unknown>, status = 200): Response {
@@ -130,11 +134,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (row.session_mode !== "school_kiosk" && row.session_mode !== "standard") {
     return json({ ok: false, error: "not_pc_session" }, 403);
   }
+  if (row.expires_at == null || row.idle_expires_at == null) {
+    return json({ ok: false, error: "missing_expiry" }, 403);
+  }
   const now = Date.now();
-  if (row.expires_at && new Date(row.expires_at).getTime() <= now) {
+  if (new Date(row.expires_at).getTime() <= now) {
     return json({ ok: false, error: "expired" }, 403);
   }
-  if (row.idle_expires_at && new Date(row.idle_expires_at).getTime() <= now) {
+  if (new Date(row.idle_expires_at).getTime() <= now) {
     // Già scaduta per idle: non riaprire senza nuovo login.
     return json({ ok: false, error: "idle_expired" }, 403);
   }
@@ -150,9 +157,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     });
   }
 
-  const hardCap = row.expires_at
-    ? new Date(row.expires_at).getTime()
-    : now + IDLE_MS;
+  const hardCap = new Date(row.expires_at).getTime();
   const nextIdle = Math.min(now + IDLE_MS, hardCap);
   const idleIso = new Date(nextIdle).toISOString();
   const seenIso = new Date(now).toISOString();

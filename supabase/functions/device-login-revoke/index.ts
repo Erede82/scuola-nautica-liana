@@ -93,12 +93,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === "list") {
     const { data } = await admin
       .from("device_login_pc_sessions")
-      .select("id,session_mode,expires_at,revoked_at,created_at")
+      .select("id,session_mode,expires_at,idle_expires_at,revoked_at,created_at")
       .eq("student_user_id", user.id)
       .is("revoked_at", null)
       .order("created_at", { ascending: false })
       .limit(20);
-    return json({ ok: true, sessions: data ?? [] });
+    const now = Date.now();
+    const sessions = (data ?? []).filter((s) => {
+      if (s.expires_at == null || s.idle_expires_at == null) return false;
+      const exp = new Date(s.expires_at).getTime();
+      const idle = new Date(s.idle_expires_at).getTime();
+      return exp > now && idle > now;
+    });
+    return json({ ok: true, sessions });
   }
 
   if (action === "status") {
@@ -107,7 +114,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     const { data: row } = await admin
       .from("device_login_pc_sessions")
-      .select("id,expires_at,revoked_at,student_user_id")
+      .select("id,expires_at,idle_expires_at,revoked_at,student_user_id")
       .eq("id", pcSessionId)
       .maybeSingle();
     if (!row) return json({ ok: false, error: "not_found" }, 404);
@@ -115,14 +122,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (row.student_user_id !== user.id) {
       return json({ ok: false, error: "forbidden" }, 403);
     }
-    const expired = row.expires_at &&
-      new Date(row.expires_at).getTime() <= Date.now();
+    const now = Date.now();
+    const missingExpiry = row.expires_at == null || row.idle_expires_at == null;
+    const expiredAbs = !missingExpiry &&
+      new Date(row.expires_at).getTime() <= now;
+    const idleExpired = !missingExpiry &&
+      new Date(row.idle_expires_at).getTime() <= now;
     const revoked = row.revoked_at != null;
+    const expired = missingExpiry || expiredAbs || idleExpired;
     return json({
       ok: true,
       active: !revoked && !expired,
       revoked,
-      expired: !!expired,
+      expired,
     });
   }
 

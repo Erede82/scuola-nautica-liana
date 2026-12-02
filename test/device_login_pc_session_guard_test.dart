@@ -18,23 +18,23 @@ void main() {
     expect(panel.schoolKiosk, isFalse);
   });
 
-  test('guard: idle 8/10 anche su session_mode=standard (QR universale)', () {
+  test('guard: idle 4/5 anche su session_mode=standard (QR universale)', () {
     final guard = DeviceLoginPcSessionGuard.instance;
     var warnings = 0;
     guard.arm(
       pcSessionId: 'pc-sess-std',
       sessionMode: 'standard',
-      inactivityTimeout: const Duration(minutes: 10),
-      warningBeforeLogout: const Duration(minutes: 2),
+      inactivityTimeout: const Duration(minutes: 5),
+      warningBeforeLogout: const Duration(minutes: 1),
       onInactivityWarning: () => warnings++,
     );
     expect(guard.isArmed, isTrue);
     expect(guard.isQrPcSession, isTrue);
     expect(guard.isSchoolKiosk, isFalse);
-    expect(DeviceLoginPcSessionGuard.defaultInactivity, const Duration(minutes: 10));
+    expect(DeviceLoginPcSessionGuard.defaultInactivity, const Duration(minutes: 5));
     expect(
       guard.inactivityTimeout - guard.warningBeforeLogout,
-      const Duration(minutes: 8),
+      const Duration(minutes: 4),
     );
     expect(warnings, 0);
   });

@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../services/device_login_pc_session_guard.dart';
 
-/// Wrapper desktop/QR: reset idle su interazione reale.
+/// Wrapper desktop/QR: reset idle su interazione reale (pointer only).
 ///
 /// Nessuna barra «Sessione computer» / «Esci»: l’uscita resta nella sidebar.
 /// L’avviso inattività è gestito dal guard via navigator root.
 ///
 /// Non ascoltare il [ChangeNotifier] del guard qui: un rebuild globale
 /// dell’albero MaterialApp a ogni tick degrada i tocchi su iPhone/Safari.
+/// Polling / JWT refresh / autosave non passano da questo Listener.
 class SchoolPcSessionChrome extends StatefulWidget {
   const SchoolPcSessionChrome({super.key, required this.child});
 

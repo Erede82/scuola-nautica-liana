@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_root_navigator.dart';
 import '../../theme/app_visual_tokens.dart';
 
-/// Avviso inattività (default: 8 min su sessione computer).
+/// Avviso inattività (default: 4 min su sessione computer; logout a 5).
 ///
 /// Usa sempre il navigator root: il chrome sessione sta *sopra* il Navigator
 /// in [MaterialApp.builder], quindi un BuildContext locale non ha Navigator.

@@ -34,7 +34,7 @@ Blocca se: analyze errori, test critici FAIL, `viewport-fit=cover`, regressioni 
 - [ ] QR E2E: **iPhone scansiona → conferma → Mac entra in Home studente**
 - [ ] stesso ambiente Supabase su Mac e iPhone
 - [ ] account **studente active** (non staff; non `completed` senza Edge allineato)
-- [ ] idle 8/10 e revoca JWT OK su Mac
+- [ ] idle 4/5 e revoca JWT OK su Mac
 - [ ] sessione iPhone indipendente
 
 Finché QR E2E non è confermato dal titolare: stato **COLLAUDO MANUALE PENDENTE** — **no produzione**.

@@ -350,7 +350,7 @@ class ScuolaNauticaLianaApp extends StatelessWidget {
       home: const AppAuthGate(),
       builder: (context, child) {
         var content = child ?? const SizedBox.shrink();
-        // Idle 8/10 + Esci su tutte le route (Home, Quiz, …), non solo Home.
+        // Idle 4/5 + Esci su tutte le route (Home, Quiz, …), non solo Home.
         content = SchoolPcSessionChrome(child: content);
         content = StudentSessionLifecycleHost(child: content);
         if (StartupDiagnostics.enabled) {

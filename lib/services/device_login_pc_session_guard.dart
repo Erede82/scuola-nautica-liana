@@ -9,11 +9,16 @@ import '../widgets/device_login/device_login_inactivity_dialog.dart';
 import 'auth_logout_navigation.dart';
 import 'device_login_edge_client.dart';
 
-/// Controlli post-login **desktop web**: inattività 8/10, revoca QR, poll.
+/// Controlli post-login **desktop web**: inattività 4/5, revoca QR, poll.
 ///
 /// - QR-PC (`pcSessionId`): idle + revoke Edge + predicato/Hook.
 /// - Login email/password desktop: idle **locale** (signOut browser).
 /// - iPhone / PWA iOS: **non** arma.
+///
+/// Attività che resetta il timer: solo interazione puntatore
+/// ([SchoolPcSessionChrome] `onPointerDown` / `onPointerSignal`) e
+/// «Continua a studiare». Non resettano: poll revoca, heartbeat, refresh JWT,
+/// timer UI, autosave quiz, permanenza pagina aperta.
 ///
 /// L’avviso usa il navigator root (non il BuildContext della pagina QR):
 /// dopo AccediDaPc → Home il context della pagina è smontato e il chrome
@@ -24,9 +29,9 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
   static final DeviceLoginPcSessionGuard instance =
       DeviceLoginPcSessionGuard._();
 
-  static const Duration defaultInactivity = Duration(minutes: 10);
-  /// Avviso a (inactivity − warningBefore) = 8 minuti con i default.
-  static const Duration defaultWarningBefore = Duration(minutes: 2);
+  static const Duration defaultInactivity = Duration(minutes: 5);
+  /// Avviso a (inactivity − warningBefore) = 4 minuti con i default.
+  static const Duration defaultWarningBefore = Duration(minutes: 1);
   static const Duration revokePollInterval = Duration(seconds: 8);
   static const Duration serverTouchMinInterval = Duration(seconds: 25);
   /// Evita cancel/recreate timer e write prefs a ogni pointer (Safari iPhone).
@@ -120,7 +125,7 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
     notifyListeners();
   }
 
-  /// Idle 8/10 su login tradizionale desktop web. Nessuna revoca Edge.
+  /// Idle 4/5 su login tradizionale desktop web. Nessuna revoca Edge.
   void armLocalDesktopIdle({
     Duration? inactivityTimeout,
     Duration? warningBeforeLogout,
