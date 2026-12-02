@@ -235,11 +235,13 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
         applyStudentSession(session);
         await syncStudyAccessFromSupabaseForStudent(session.studentId);
       } else {
+        // Nessuna riga students: profilo assente (non è un glitch di rete).
         clearStudentSession();
       }
     } catch (e, st) {
+      // Standby/PWA/rete: non distruggere un profilo già valido né forzare
+      // un percorso di logout nel gate (JWT presente + studentSession null).
       debugPrint('[AUTH session] restoreSessionIfAvailable FAILED: $e\n$st');
-      clearStudentSession();
     }
   }
 

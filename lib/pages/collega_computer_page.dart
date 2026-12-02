@@ -1,19 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import '../services/device_login_challenge.dart';
+import '../services/device_login_edge_client.dart';
 import '../services/device_login_registry.dart';
 import '../services/device_login_student_access.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/branded_app_bar_title.dart';
 import 'device_login_qr_scanner_page.dart';
 
-/// iPhone / PWA: scansione QR → conferma accesso PC.
+/// iPhone / PWA: scansione QR → conferma accesso PC + revoca sessioni PC attive.
 class CollegaComputerPage extends StatefulWidget {
-  const CollegaComputerPage({super.key, this.service});
+  const CollegaComputerPage({
+    super.key,
+    this.service,
+    this.pcSessionControl,
+  });
 
   final DeviceLoginChallengeService? service;
+
+  /// Solo test / DI: list+revoke sessioni PC (Edge `device-login-revoke`).
+  @visibleForTesting
+  final DeviceLoginPcSessionControl? pcSessionControl;
 
   @override
   State<CollegaComputerPage> createState() => _CollegaComputerPageState();
@@ -22,6 +33,9 @@ class CollegaComputerPage extends StatefulWidget {
 class _CollegaComputerPageState extends State<CollegaComputerPage> {
   late final DeviceLoginChallengeService _service =
       widget.service ?? createDeviceLoginChallengeService();
+  late final DeviceLoginPcSessionControl? _pcSessions =
+      widget.pcSessionControl ??
+      (SupabaseConfig.isConfigured ? DeviceLoginEdgeClient() : null);
   String? _challengeId;
   String? _requesterLabel;
   String? _sessionMode;
@@ -29,6 +43,8 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
   bool _busy = false;
   bool _inspected = false;
   bool _accessDenied = false;
+  bool _loadingSessions = false;
+  List<Map<String, dynamic>> _activePcSessions = const [];
 
   @override
   void initState() {
@@ -37,8 +53,72 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
       if (!mounted) return;
       if (!canUseStudentDeviceLoginFromContext(context)) {
         setState(() => _accessDenied = true);
+        return;
       }
+      unawaited(_refreshPcSessions());
     });
+  }
+
+  Future<void> _refreshPcSessions() async {
+    final api = _pcSessions;
+    if (api == null || _accessDenied) return;
+    setState(() => _loadingSessions = true);
+    try {
+      final sessions = await api.listPcSessions();
+      if (!mounted) return;
+      setState(() => _activePcSessions = sessions);
+    } catch (e) {
+      if (!mounted) return;
+      // Non bloccare il flusso QR se la lista fallisce; messaggio discreto.
+      debugPrint('collega listPcSessions: $e');
+    } finally {
+      if (mounted) setState(() => _loadingSessions = false);
+    }
+  }
+
+  Future<void> _revokePcSession(String pcSessionId) async {
+    final api = _pcSessions;
+    if (api == null || pcSessionId.isEmpty || _busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Revocare il computer?'),
+        content: const Text(
+          'Il computer collegato uscirà dall’area studente. '
+          'Questo telefono resterà connesso.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            key: const Key('collega_pc_revoke_confirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Revoca'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await api.revokePcSession(pcSessionId);
+      if (!mounted) return;
+      setState(() {
+        _statusMessage =
+            'Sessione computer revocata. Il PC uscirà entro pochi secondi.';
+      });
+      await _refreshPcSessions();
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _statusMessage = e.toString().replaceFirst('Bad state: ', ''),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   String? _authUserId() {
@@ -144,6 +224,7 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
               'Accesso confermato. Il computer sta entrando nell’area personale.';
           _inspected = false;
         });
+        unawaited(_refreshPcSessions());
       } else {
         await _service.deny(
           challengeId: id,
@@ -302,8 +383,129 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
                     ),
                   ),
                 ],
+                if (_pcSessions != null) ...[
+                  const SizedBox(height: 24),
+                  Text(
+                    'Sessioni computer attive',
+                    key: const Key('collega_pc_sessions_title'),
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Revoca chiude solo il computer collegato. '
+                    'Questo telefono resta connesso.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppVisual.inkMuted,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_loadingSessions)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    )
+                  else if (_activePcSessions.isEmpty)
+                    Text(
+                      'Nessuna sessione computer attiva.',
+                      key: const Key('collega_pc_sessions_empty'),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppVisual.inkMuted,
+                      ),
+                    )
+                  else
+                    for (final s in _activePcSessions)
+                      _PcSessionTile(
+                        session: s,
+                        busy: _busy,
+                        onRevoke: () {
+                          final id = s['id']?.toString() ?? '';
+                          if (id.isEmpty) return;
+                          unawaited(_revokePcSession(id));
+                        },
+                      ),
+                ],
               ],
             ),
+    );
+  }
+}
+
+class _PcSessionTile extends StatelessWidget {
+  const _PcSessionTile({
+    required this.session,
+    required this.busy,
+    required this.onRevoke,
+  });
+
+  final Map<String, dynamic> session;
+  final bool busy;
+  final VoidCallback onRevoke;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final id = session['id']?.toString() ?? '';
+    final mode = session['session_mode']?.toString() ?? 'standard';
+    final createdRaw = session['created_at']?.toString();
+    final created = createdRaw == null
+        ? null
+        : DateTime.tryParse(createdRaw)?.toLocal();
+    final createdLabel = created == null
+        ? 'ora sconosciuta'
+        : '${created.day.toString().padLeft(2, '0')}/'
+              '${created.month.toString().padLeft(2, '0')} '
+              '${created.hour.toString().padLeft(2, '0')}:'
+              '${created.minute.toString().padLeft(2, '0')}';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        key: Key('collega_pc_session_$id'),
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppVisual.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Computer collegato',
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Da $createdLabel · $mode',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppVisual.inkMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              key: Key('collega_pc_revoke_$id'),
+              onPressed: busy || id.isEmpty ? null : onRevoke,
+              child: const Text('Revoca'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

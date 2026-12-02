@@ -16,6 +16,7 @@ import 'services/demo_student_enrollment.dart';
 import 'services/html_splash_lifecycle.dart';
 import 'services/staff_access_service.dart';
 import 'services/startup_diagnostics.dart';
+import 'services/student_session_resume.dart';
 import 'utils/admin_access_utils.dart';
 import 'widgets/startup_visual_shell.dart';
 import 'widgets/welcome_asset_hints.dart';
@@ -41,6 +42,8 @@ class _AppAuthGateState extends State<AppAuthGate> {
   bool _authComplete = false;
   bool _heroWarmupComplete = false;
   bool _heroWarmupStarted = false;
+  bool _profileRecoveryScheduled = false;
+  bool _profileRecoveryExhausted = false;
   StreamSubscription<AuthState>? _authSub;
   VoidCallback? _studentListener;
   VoidCallback? _staffListener;
@@ -68,7 +71,12 @@ class _AppAuthGateState extends State<AppAuthGate> {
     deviceLoginInProgress.addListener(_deviceLoginListener!);
 
     if (SupabaseConfig.isConfigured) {
-      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
+      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+        if (data.event == AuthChangeEvent.signedOut ||
+            data.event == AuthChangeEvent.signedIn ||
+            data.event == AuthChangeEvent.tokenRefreshed) {
+          _profileRecoveryExhausted = false;
+        }
         if (mounted) setState(() {});
       });
     }
@@ -163,13 +171,78 @@ class _AppAuthGateState extends State<AppAuthGate> {
             '[AUTH gate] bootstrap: login/registrazione in corso, nessun logout forzato',
           );
         } else {
+          // Standby/PWA: JWT può esserci prima del profilo. Non fare signOut qui.
           debugPrint(
-            '[AUTH gate] logout forzato (bootstrap): JWT senza studente/staff/email privilegiata',
+            '[AUTH gate] bootstrap: JWT senza profilo ancora — defer recovery',
           );
-          await signOutAndReturnToWelcome();
+          await StudentSessionResume.recoverAfterForeground(
+            forceProfileReload: true,
+          );
         }
       }
     }
+  }
+
+  Future<void> _recoverMissingProfile() async {
+    if (_profileRecoveryScheduled) return;
+    _profileRecoveryScheduled = true;
+    try {
+      final ok = await StudentSessionResume.recoverAfterForeground(
+        forceProfileReload: true,
+      );
+      if (!mounted) return;
+      final user = Supabase.instance.client.auth.currentUser;
+      final hasStudent = studentSession.value != null;
+      final hasStaff = staffAccessNotifier.value.staffRole != null;
+      final privileged = AdminAccessUtils.isPrivilegedEmail(user?.email);
+      if (user == null) {
+        setState(() {});
+        return;
+      }
+      if (hasStudent || hasStaff || privileged || ok) {
+        setState(() {
+          _profileRecoveryExhausted = false;
+        });
+        return;
+      }
+      // Solo dopo recovery esaurito: nessun profilo per questo JWT.
+      debugPrint(
+        '[AUTH gate] recovery esaurita: logout (nessun profilo studente/staff)',
+      );
+      setState(() => _profileRecoveryExhausted = true);
+      await signOutAndReturnToWelcome();
+    } finally {
+      _profileRecoveryScheduled = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Widget _accessRestoringScaffold() {
+    _scheduleAppSurfaceReady();
+    return const Scaffold(
+      backgroundColor: Color(0xFFF7F3ED),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text(
+              'Ripristino accesso…',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text(
+              'Stiamo recuperando la tua sessione',
+              style: TextStyle(fontSize: 14),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -223,45 +296,26 @@ class _AppAuthGateState extends State<AppAuthGate> {
       return admin ? const AdminHomePage() : const HomePage();
     }
 
-    // Nessun profilo studente: attendi staff, registrazione o QR Login PC.
+    // Nessun profilo studente: attendi staff, registrazione, QR Login PC
+    // oppure recovery post-standby (JWT presente, profilo ancora null).
     if (snap.isLoading ||
         registrationInProgress.value ||
-        deviceLoginInProgress.value) {
-      _scheduleAppSurfaceReady();
-      return const Scaffold(
-        backgroundColor: Color(0xFFF7F3ED),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text(
-                'Accesso in corso…',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                ),
-              ),
-              SizedBox(height: 6),
-              Text(
-                'Stiamo aprendo il tuo profilo',
-                style: TextStyle(fontSize: 14),
-              ),
-            ],
-          ),
-        ),
-      );
+        deviceLoginInProgress.value ||
+        StudentSessionResume.isRecovering ||
+        _profileRecoveryScheduled) {
+      return _accessRestoringScaffold();
     }
 
     if (!hasStaff && !privileged) {
+      if (!_profileRecoveryExhausted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(_recoverMissingProfile());
+        });
+        return _accessRestoringScaffold();
+      }
       debugPrint(
-        '[AUTH gate] JWT senza accesso studente/staff: signOut post-frame '
-        'user.id=${user.id}',
+        '[AUTH gate] JWT senza accesso studente/staff dopo recovery — Welcome',
       );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(signOutAndReturnToWelcome());
-      });
       return const WelcomePage();
     }
 

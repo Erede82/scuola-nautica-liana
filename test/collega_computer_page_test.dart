@@ -53,6 +53,7 @@ void main() {
     expect(find.text('Incolla'), findsNothing);
     expect(find.text('Verifica codice'), findsNothing);
     expect(find.byKey(const Key('collega_manual_code')), findsNothing);
-    expect(find.text('Sessioni computer attive'), findsNothing);
+    // Senza pcSessionControl / Supabase: nessuna sezione sessioni.
+    expect(find.byKey(const Key('collega_pc_sessions_title')), findsNothing);
   });
 }

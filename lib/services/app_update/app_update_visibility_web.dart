@@ -1,26 +1,33 @@
 import 'dart:js_interop';
 
-void Function()? _onVisible;
+final Set<void Function()> _onVisible = <void Function()>{};
 JSFunction? _listener;
 
 void installAppUpdateVisibilityListener(void Function() onVisible) {
-  _onVisible = onVisible;
+  _onVisible.add(onVisible);
   if (_listener != null) return;
   _listener = _handleVisibilityChange.toJS;
   _document.addEventListener('visibilitychange', _listener!);
 }
 
-void uninstallAppUpdateVisibilityListener() {
+void uninstallAppUpdateVisibilityListener([void Function()? onVisible]) {
+  if (onVisible != null) {
+    _onVisible.remove(onVisible);
+  } else {
+    _onVisible.clear();
+  }
+  if (_onVisible.isNotEmpty) return;
   if (_listener != null) {
     _document.removeEventListener('visibilitychange', _listener!);
   }
   _listener = null;
-  _onVisible = null;
 }
 
 void _handleVisibilityChange() {
   if (_document.visibilityState == 'visible') {
-    _onVisible?.call();
+    for (final cb in List<void Function()>.from(_onVisible)) {
+      cb();
+    }
   }
 }
 

@@ -15,6 +15,7 @@ import 'utils/ios_pwa_safe_padding.dart';
 import 'widgets/app_update/app_update_host.dart';
 import 'widgets/device_login/school_pc_session_chrome.dart';
 import 'widgets/international_phone_field.dart';
+import 'widgets/student_session_lifecycle_host.dart';
 
 /// Named routes dell'app. Su web, `/login` usa durata transizione zero
 /// (FRONT.3: evita animazione push/pop che fa “riaprire” la Welcome).
@@ -351,6 +352,7 @@ class ScuolaNauticaLianaApp extends StatelessWidget {
         var content = child ?? const SizedBox.shrink();
         // Idle 8/10 + Esci su tutte le route (Home, Quiz, …), non solo Home.
         content = SchoolPcSessionChrome(child: content);
+        content = StudentSessionLifecycleHost(child: content);
         if (StartupDiagnostics.enabled) {
           content = StartupDiagnosticsHost(child: content);
         }

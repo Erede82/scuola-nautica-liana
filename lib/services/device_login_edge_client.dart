@@ -7,8 +7,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_config.dart';
 import 'device_login_challenge.dart';
 
+/// API allievo: elenco/revoca sessioni PC QR (Edge `device-login-revoke`).
+abstract class DeviceLoginPcSessionControl {
+  Future<List<Map<String, dynamic>>> listPcSessions();
+  Future<void> revokePcSession(String pcSessionId);
+}
+
 /// Client Edge Functions device-login (staging/dev). Nessun service_role nel client.
-class DeviceLoginEdgeClient implements DeviceLoginChallengeService {
+class DeviceLoginEdgeClient
+    implements DeviceLoginChallengeService, DeviceLoginPcSessionControl {
   DeviceLoginEdgeClient({http.Client? httpClient})
       : _http = httpClient ?? http.Client();
 
@@ -238,6 +245,7 @@ class DeviceLoginEdgeClient implements DeviceLoginChallengeService {
     return {'challengeId': challengeId};
   }
 
+  @override
   Future<List<Map<String, dynamic>>> listPcSessions() async {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw StateError('not_authenticated');
@@ -258,6 +266,7 @@ class DeviceLoginEdgeClient implements DeviceLoginChallengeService {
         .toList();
   }
 
+  @override
   Future<void> revokePcSession(String pcSessionId) async {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw StateError('not_authenticated');

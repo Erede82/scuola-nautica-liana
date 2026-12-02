@@ -36,7 +36,7 @@ class _AppUpdateHostState extends State<AppUpdateHost>
   void dispose() {
     if (AppBuildInfo.isUpdateCheckerEnabled) {
       WidgetsBinding.instance.removeObserver(this);
-      uninstallAppUpdateVisibilityListener();
+      uninstallAppUpdateVisibilityListener(_coordinator.onVisibilityVisible);
       _coordinator.disposeLifecycle();
     }
     _coordinator.removeListener(_onCoordinatorChanged);
