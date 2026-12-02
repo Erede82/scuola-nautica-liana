@@ -3,6 +3,9 @@
 Ogni candidate release deve accompagnare questa checklist.  
 **Produzione:** solo dopo GO esplicito del titolare.
 
+Pipeline completa (SVILUPPO → STAGING → FREEZE → PROD) e checklist ampliata:
+vedi [`RELEASE_PIPELINE.md`](./RELEASE_PIPELINE.md).
+
 ## Identità build
 
 - [ ] `APP_VERSION` (es. `2026.11.28.7`)

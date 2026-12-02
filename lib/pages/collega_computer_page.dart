@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_config.dart';
 import '../services/device_login_challenge.dart';
 import '../services/device_login_edge_client.dart';
+import '../services/device_login_pc_session_active.dart';
 import '../services/device_login_registry.dart';
 import '../services/device_login_student_access.dart';
 import '../theme/app_visual_tokens.dart';
@@ -44,6 +45,7 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
   bool _inspected = false;
   bool _accessDenied = false;
   bool _loadingSessions = false;
+  bool _manageExpanded = false;
   List<Map<String, dynamic>> _activePcSessions = const [];
 
   @override
@@ -66,7 +68,11 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
     try {
       final sessions = await api.listPcSessions();
       if (!mounted) return;
-      setState(() => _activePcSessions = sessions);
+      final active = DeviceLoginPcSessionActive.filterActive(sessions);
+      setState(() {
+        _activePcSessions = active;
+        if (active.isEmpty) _manageExpanded = false;
+      });
     } catch (e) {
       if (!mounted) return;
       // Non bloccare il flusso QR se la lista fallisce; messaggio discreto.
@@ -108,7 +114,7 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
       if (!mounted) return;
       setState(() {
         _statusMessage =
-            'Sessione computer revocata. Il PC uscirà entro pochi secondi.';
+            'Computer scollegato. Questo telefono resta connesso.';
       });
       await _refreshPcSessions();
     } catch (e) {
@@ -247,6 +253,10 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final showLinked = _pcSessions != null &&
+        !_loadingSessions &&
+        _activePcSessions.isNotEmpty;
+
     return Scaffold(
       backgroundColor: AppVisual.canvas,
       appBar: lianaAppBar(
@@ -267,46 +277,27 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
               children: [
                 Text(
                   'Scansiona il QR mostrato sul computer.',
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(height: 1.4),
                 ),
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppVisual.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Fotocamera',
-                        style: textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Su Safari/PWA iPhone serve il permesso fotocamera.',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppVisual.inkMuted,
-                          height: 1.35,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        key: const Key('collega_open_scanner'),
-                        onPressed: _busy ? null : _openScanner,
-                        icon: const Icon(Icons.qr_code_scanner_rounded),
-                        label: const Text('Apri scanner'),
-                      ),
-                    ],
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  key: const Key('collega_open_scanner'),
+                  onPressed: _busy ? null : _openScanner,
+                  icon: const Icon(Icons.qr_code_scanner_rounded),
+                  label: const Text('Apri scanner'),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Su Safari/PWA iPhone serve il permesso fotocamera.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppVisual.inkMuted,
+                    height: 1.35,
                   ),
                 ),
                 if (_inspected && _challengeId != null) ...[
@@ -383,55 +374,73 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
                     ),
                   ),
                 ],
-                if (_pcSessions != null) ...[
-                  const SizedBox(height: 24),
+                if (_pcSessions != null && _loadingSessions) ...[
+                  const SizedBox(height: 20),
+                  const Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ],
+                if (showLinked) ...[
+                  const SizedBox(height: 28),
                   Text(
-                    'Sessioni computer attive',
+                    'Computer collegati',
                     key: const Key('collega_pc_sessions_title'),
                     style: textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
-                    'Revoca chiude solo il computer collegato. '
-                    'Questo telefono resta connesso.',
+                    _activePcSessions.length == 1
+                        ? '1 computer attualmente collegato'
+                        : '${_activePcSessions.length} computer attualmente collegati',
+                    key: const Key('collega_pc_sessions_summary'),
                     style: textTheme.bodySmall?.copyWith(
                       color: AppVisual.inkMuted,
-                      height: 1.35,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  if (_loadingSessions)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Center(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                  const SizedBox(height: 8),
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      key: const Key('collega_pc_sessions_expand'),
+                      initiallyExpanded: _manageExpanded,
+                      onExpansionChanged: (v) {
+                        setState(() => _manageExpanded = v);
+                      },
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(top: 4),
+                      title: Text(
+                        'Gestisci e revoca',
+                        style: textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    )
-                  else if (_activePcSessions.isEmpty)
-                    Text(
-                      'Nessuna sessione computer attiva.',
-                      key: const Key('collega_pc_sessions_empty'),
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: AppVisual.inkMuted,
+                      subtitle: Text(
+                        'La revoca chiude solo il computer. Il telefono resta connesso.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppVisual.inkMuted,
+                          height: 1.3,
+                        ),
                       ),
-                    )
-                  else
-                    for (final s in _activePcSessions)
-                      _PcSessionTile(
-                        session: s,
-                        busy: _busy,
-                        onRevoke: () {
-                          final id = s['id']?.toString() ?? '';
-                          if (id.isEmpty) return;
-                          unawaited(_revokePcSession(id));
-                        },
-                      ),
+                      children: [
+                        for (final s in _activePcSessions)
+                          _PcSessionTile(
+                            session: s,
+                            busy: _busy,
+                            onRevoke: () {
+                              final id = s['id']?.toString() ?? '';
+                              if (id.isEmpty) return;
+                              unawaited(_revokePcSession(id));
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -454,7 +463,6 @@ class _PcSessionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final id = session['id']?.toString() ?? '';
-    final mode = session['session_mode']?.toString() ?? 'standard';
     final createdRaw = session['created_at']?.toString();
     final created = createdRaw == null
         ? null
@@ -490,7 +498,7 @@ class _PcSessionTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Da $createdLabel · $mode',
+                    'Da $createdLabel',
                     style: textTheme.bodySmall?.copyWith(
                       color: AppVisual.inkMuted,
                     ),

@@ -10,14 +10,9 @@ import 'package:scuola_nautica_liana/services/device_login_edge_client.dart';
 import 'package:scuola_nautica_liana/services/staff_access_service.dart';
 
 class _FakePcSessions implements DeviceLoginPcSessionControl {
-  final sessions = <Map<String, dynamic>>[
-    {
-      'id': 'pc-session-test-001',
-      'session_mode': 'standard',
-      'created_at': '2026-12-02T00:01:03.696807+00:00',
-      'revoked_at': null,
-    },
-  ];
+  _FakePcSessions(this.sessions);
+
+  final List<Map<String, dynamic>> sessions;
   final revoked = <String>[];
 
   @override
@@ -40,7 +35,10 @@ void main() {
     );
   });
 
-  testWidgets('allievo vede sessioni PC e invia Revoca', (tester) async {
+  Future<void> pumpStudentPage(
+    WidgetTester tester,
+    DeviceLoginPcSessionControl fake,
+  ) async {
     studentSession.value = StudentSession(
       studentId: 'stu-1',
       firstName: 'Ada',
@@ -54,7 +52,6 @@ void main() {
       hasAuthSession: true,
     );
 
-    final fake = _FakePcSessions();
     final store = DeviceLoginChallengeMemoryStore();
     final service = DeviceLoginChallengeMemoryService(store: store);
 
@@ -67,28 +64,71 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('nasconde sessioni scadute e non mostra sezione vuota', (
+    tester,
+  ) async {
+    final fake = _FakePcSessions([
+      {
+        'id': 'old-nov',
+        'session_mode': 'standard',
+        'created_at': '2026-11-29T10:00:00.000Z',
+        'expires_at': '2026-11-29T22:00:00.000Z',
+        'revoked_at': null,
+      },
+    ]);
+    await pumpStudentPage(tester, fake);
+
+    expect(find.byKey(const Key('collega_open_scanner')), findsOneWidget);
+    expect(find.byKey(const Key('collega_pc_sessions_title')), findsNothing);
+    expect(find.byKey(const Key('collega_pc_sessions_empty')), findsNothing);
+    expect(find.byKey(const Key('collega_pc_session_old-nov')), findsNothing);
+  });
+
+  testWidgets('mostra solo sessioni valide e consente Revoca espansa', (
+    tester,
+  ) async {
+    final future = DateTime.now().toUtc().add(const Duration(hours: 6));
+    final fake = _FakePcSessions([
+      {
+        'id': 'pc-live-001',
+        'session_mode': 'standard',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'expires_at': future.toIso8601String(),
+        'revoked_at': null,
+      },
+      {
+        'id': 'pc-expired-001',
+        'session_mode': 'standard',
+        'created_at': '2026-11-27T08:00:00.000Z',
+        'expires_at': '2026-11-27T20:00:00.000Z',
+        'revoked_at': null,
+      },
+    ]);
+    await pumpStudentPage(tester, fake);
 
     expect(find.byKey(const Key('collega_pc_sessions_title')), findsOneWidget);
+    expect(find.text('Computer collegati'), findsOneWidget);
+    expect(find.byKey(const Key('collega_pc_sessions_expand')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('collega_pc_sessions_expand')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('collega_pc_session_pc-live-001')), findsOneWidget);
     expect(
-      find.byKey(const Key('collega_pc_session_pc-session-test-001')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('collega_pc_revoke_pc-session-test-001')),
-      findsOneWidget,
+      find.byKey(const Key('collega_pc_session_pc-expired-001')),
+      findsNothing,
     );
 
-    await tester.tap(find.byKey(const Key('collega_pc_revoke_pc-session-test-001')));
+    await tester.tap(find.byKey(const Key('collega_pc_revoke_pc-live-001')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('collega_pc_revoke_confirm')), findsOneWidget);
     await tester.tap(find.byKey(const Key('collega_pc_revoke_confirm')));
     await tester.pumpAndSettle();
 
-    expect(fake.revoked, ['pc-session-test-001']);
-    expect(find.byKey(const Key('collega_pc_sessions_empty')), findsOneWidget);
-    expect(
-      find.textContaining('Sessione computer revocata'),
-      findsOneWidget,
-    );
+    expect(fake.revoked, ['pc-live-001']);
+    expect(find.byKey(const Key('collega_pc_sessions_title')), findsNothing);
+    expect(find.textContaining('Computer scollegato'), findsOneWidget);
   });
 }
