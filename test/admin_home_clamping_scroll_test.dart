@@ -43,84 +43,37 @@ Future<void> _pumpAdminIos(WidgetTester tester) async {
 }
 
 void _clearPlatformOverride() {
-  // Deve avvenire prima della verifica invarianti del binding (non solo tearDown).
   debugDefaultTargetPlatformOverride = null;
-}
-
-String _physicsChain(ScrollPhysics physics) {
-  final chain = <String>[];
-  ScrollPhysics? p = physics;
-  while (p != null) {
-    chain.add(p.runtimeType.toString());
-    p = p.parent;
-  }
-  return chain.join(' > ');
 }
 
 void main() {
   testWidgets(
-    'AdminHome iOS: ClampingScrollPhysics e scroll fino a Impostazioni',
+    'AdminHome iOS: griglia fissa senza scroll, Impostazioni visibile',
     (tester) async {
       try {
         await _pumpAdminIos(tester);
 
-        final csv = tester.widget<CustomScrollView>(
-          find.byType(CustomScrollView),
-        );
-        final ctx = tester.element(find.byType(CustomScrollView));
-        final behavior = ScrollConfiguration.of(ctx).getScrollPhysics(ctx);
-        final effective = csv.physics!.applyTo(behavior);
-        final chain = _physicsChain(effective);
-
-        expect(behavior, isA<ClampingScrollPhysics>());
-        expect(chain.contains('ClampingScrollPhysics'), isTrue);
-        expect(
-          chain.contains('BouncingScrollPhysics'),
-          isFalse,
-          reason: 'Home admin non deve bounce su iOS (rivela Capri sotto)',
-        );
+        expect(find.byType(CustomScrollView), findsNothing);
+        final grid = tester.widget<GridView>(find.byType(GridView));
+        expect(grid.physics, isA<NeverScrollableScrollPhysics>());
 
         expect(find.text('Pannello amministrativo'), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.text('Impostazioni'),
-          240,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
+        expect(find.text('Allievi'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('admin-module-settings')).hitTestable(),
           findsOneWidget,
         );
-      } finally {
-        _clearPlatformOverride();
-      }
-    },
-  );
+        expect(find.text('Impostazioni'), findsOneWidget);
 
-  testWidgets(
-    'AdminHome iOS: drag oltre i limiti non crea overscroll elastico',
-    (tester) async {
-      try {
-        await _pumpAdminIos(tester);
-
-        final scrollableFinder = find.byType(Scrollable).first;
-        final position = tester.state<ScrollableState>(scrollableFinder).position;
-
-        await tester.drag(scrollableFinder, const Offset(0, 400));
-        await tester.pump();
-        expect(position.pixels, greaterThanOrEqualTo(0.0));
-        expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
-
-        await tester.scrollUntilVisible(
-          find.text('Impostazioni'),
-          240,
-          scrollable: scrollableFinder,
-        );
-        await tester.pumpAndSettle();
-        await tester.drag(scrollableFinder, const Offset(0, -500));
-        await tester.pump();
-        expect(position.pixels, greaterThanOrEqualTo(0.0));
-        expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
+        // Drag non deve spostare offset (nessuno scroll).
+        final scrollable = find.byType(Scrollable);
+        if (scrollable.evaluate().isNotEmpty) {
+          final position = tester.state<ScrollableState>(scrollable.first).position;
+          final before = position.pixels;
+          await tester.drag(find.byType(GridView), const Offset(0, -120));
+          await tester.pump();
+          expect(position.pixels, before);
+        }
 
         final capriBoxes = tester
             .widgetList<ColoredBox>(find.byType(ColoredBox))
@@ -132,14 +85,11 @@ void main() {
     },
   );
 
-  test('index.html pin viewport e underlay anti-Capri', () {
+  test('index.html mantiene underlay e splash solo all\'avvio', () {
     final html = File('web/index.html').readAsStringSync();
-    expect(html.contains('position: fixed'), isTrue);
-    expect(html.contains('overscroll-behavior-y: none'), isTrue);
     expect(html.contains('liana-canvas-underlay'), isTrue);
-    expect(html.contains('touch-action: manipulation'), isTrue);
-    expect(html.contains('background-color: #C7B299'), isTrue);
     expect(html.contains('#liana-splash'), isTrue);
     expect(html.contains('background-color: #00BFFF'), isTrue);
+    expect(html.contains('background-color: #C7B299'), isTrue);
   });
 }

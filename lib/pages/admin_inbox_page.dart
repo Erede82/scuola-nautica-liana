@@ -125,7 +125,8 @@ class _AdminInboxBodyState extends State<_AdminInboxBody> {
       appBar: lianaAppBar(
         context: context,
         title: 'Notifiche',
-        homeLogoOnPressed: () => Navigator.of(context).pop(),
+        automaticallyImplyLeading: false,
+        homeLogoOnPressed: () => lianaNavigateToAppHome(context),
       ),
       body: SafeArea(
         top: false,

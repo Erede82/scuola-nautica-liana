@@ -51,9 +51,9 @@ void main() {
     expect(brandedSrc, contains('niente inset doppio'));
   });
 
-  test('branded title: testo ellipsis + logo Home a destra (no clip paint)', () {
-    expect(brandedSrc, contains('TextOverflow.ellipsis'));
-    expect(brandedSrc, isNot(contains('TextOverflow.visible')));
+  test('branded title: monoriga FittedBox + logo Home a destra', () {
+    expect(brandedSrc, contains('FittedBox'));
+    expect(brandedSrc, contains('maxLines: 1'));
     expect(brandedSrc, contains('LianaAppBarHomeLogoAction'));
     expect(brandedSrc, contains('lianaNavigateToAppHome'));
     expect(brandedSrc, contains('lianaAppBar('));
@@ -68,12 +68,12 @@ void main() {
     expect(guardSrc, contains('activityPersistMinInterval'));
   });
 
-  test('card Pratiche: extent mobile touch-friendly', () {
+  test('card Pratiche: extent mobile touch-friendly (griglia fissa 2×4)', () {
     final extent = AdminHomePage.moduleMainAxisExtent(
-      columns: 1,
+      columns: 2,
       bodyHeight: 700,
     );
-    expect(extent, greaterThanOrEqualTo(44));
-    expect(extent, 136);
+    expect(extent, greaterThanOrEqualTo(72));
+    expect(AdminHomePage.dashboardColumnCount(390), 2);
   });
 }

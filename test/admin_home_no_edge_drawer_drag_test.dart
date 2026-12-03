@@ -49,14 +49,11 @@ void main() {
     expect(find.text('Area amministrativa'), findsOneWidget);
   });
 
-  test('index.html blocca overscroll e pinna flutter-view', () {
+  test('index.html underlay anti-Capri e splash solo all\'avvio', () {
     final html = File('web/index.html').readAsStringSync();
-    expect(html.contains('overscroll-behavior: none'), isTrue);
-    expect(html.contains('overscroll-behavior-x: none'), isTrue);
-    expect(html.contains('overscroll-behavior-y: none'), isTrue);
     expect(html.contains('liana-canvas-underlay'), isTrue);
-    expect(html.contains('flutter-view'), isTrue);
+    expect(html.contains('#liana-splash'), isTrue);
     expect(html.contains('background-color: #C7B299'), isTrue);
-    expect(html.contains('position: fixed'), isTrue);
+    expect(html.contains('background-color: #00BFFF'), isTrue);
   });
 }

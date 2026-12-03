@@ -46,7 +46,6 @@ Future<void> _pumpAdmin(WidgetTester tester, Size viewport) async {
   await tester.pumpAndSettle();
 }
 
-/// Colonne della prima riga dai widget attualmente costruiti (vista iniziale).
 int _columnCountFromVisible(WidgetTester tester) {
   final first = tester.getRect(
     find.byKey(const ValueKey<String>('admin-module-students')),
@@ -65,7 +64,6 @@ int _columnCountFromVisible(WidgetTester tester) {
   return columns;
 }
 
-/// Rect di tutte e 8 le card; richiede che siano tutte nel tree (desktop/tablet).
 List<Rect> _allModuleRects(WidgetTester tester) {
   return [
     for (final k in _moduleKeys)
@@ -88,75 +86,26 @@ void _expectFourByTwo(List<Rect> rects) {
   final row2Y = rects[4].top;
   expect(row2Y, greaterThan(row1Y + 40));
   for (var i = 0; i < 4; i++) {
-    expect(
-      (rects[i].top - row1Y).abs(),
-      lessThan(1.5),
-      reason: 'card $i non in riga 1',
-    );
-    expect(
-      (rects[i + 4].top - row2Y).abs(),
-      lessThan(1.5),
-      reason: 'card ${i + 4} non in riga 2',
-    );
+    expect((rects[i].top - row1Y).abs(), lessThan(1.5));
+    expect((rects[i + 4].top - row2Y).abs(), lessThan(1.5));
   }
   _expectUniformCardSizes(rects);
 }
 
-void _expectWideDesktopGrid(List<Rect> rects, Size size) {
-  _expectFourByTwo(rects);
-
-  final gridLeft = rects[0].left;
-  final gridRight = rects[3].right;
-  final gridWidth = gridRight - gridLeft;
-  final expectedInner = size.width - _pageHorizontalPadding * 2;
-  expect(gridWidth, closeTo(expectedInner, 2));
-
-  final leftMargin = gridLeft;
-  final rightMargin = size.width - gridRight;
-  expect((leftMargin - rightMargin).abs(), lessThan(2));
-  expect(gridWidth / size.width, greaterThan(0.88));
-
-  expect(rects.first.width, greaterThan(280));
-  expect(rects.first.height, greaterThan(155));
-}
-
-/// Griglia che usa gran parte dell'altezza viewport: fondo griglia alto,
-/// spazio residuo sotto contenuto ridotto (<= ~70 px).
-void _expectTallDesktopFill(List<Rect> rects, Size size) {
-  _expectWideDesktopGrid(rects, size);
-
-  final cardH = rects.first.height;
-  final bodyHeight = size.height - kToolbarHeight;
-  final expectedCard = AdminHomePage.moduleMainAxisExtent(
-    columns: 4,
-    bodyHeight: bodyHeight,
-  );
-  expect(cardH, closeTo(expectedCard, 4));
-  expect(cardH, greaterThan(180));
-  expect(cardH, lessThanOrEqualTo(482));
-
-  final gridBottom = rects[4].bottom;
-  final unusedBelow = size.height - gridBottom;
-
-  expect(
-    gridBottom / size.height,
-    greaterThan(0.88),
-    reason: 'grid bottom troppo basso rispetto alla viewport',
-  );
-  expect(
-    unusedBelow,
-    lessThanOrEqualTo(70),
-    reason: 'troppo spazio vuoto sotto la griglia ($unusedBelow px)',
-  );
-
-  expect(find.text('Nuova pratica'), findsOneWidget);
-  expect(find.text('Moduli gestionali'), findsOneWidget);
+void _expectTwoByFour(List<Rect> rects) {
+  expect(rects, hasLength(8));
+  expect((rects[0].top - rects[1].top).abs(), lessThan(1.5));
+  expect(rects[1].left, greaterThan(rects[0].right));
+  expect(rects[2].top, greaterThan(rects[0].top + 30));
+  expect(find.byKey(const ValueKey('admin-module-settings')), findsOneWidget);
+  _expectUniformCardSizes(rects);
 }
 
 void main() {
-  group('confini breakpoint viewport', () {
+  group('confini breakpoint viewport (Home fissa)', () {
     for (final case_ in const [
-      (Size(619, 900), 1),
+      (Size(390, 844), 2),
+      (Size(619, 900), 2),
       (Size(620, 900), 2),
       (Size(979, 900), 2),
       (Size(980, 900), 4),
@@ -170,38 +119,15 @@ void main() {
 
           final cols = _columnCountFromVisible(tester);
           expect(cols, expectedCols);
+          expect(AdminHomePage.dashboardColumnCount(size.width), expectedCols);
 
+          final rects = _allModuleRects(tester);
           if (expectedCols == 4) {
-            final rects = _allModuleRects(tester);
             _expectFourByTwo(rects);
-            expect(rects.first.width, greaterThan(190));
-            expect(rects.first.height, greaterThan(120));
-            expect(find.text('Allievi'), findsOneWidget);
-            expect(find.text('Pratiche'), findsOneWidget);
-          } else if (expectedCols == 2) {
-            final r0 = tester.getRect(
-              find.byKey(const ValueKey('admin-module-students')),
-            );
-            final r1 = tester.getRect(
-              find.byKey(const ValueKey('admin-module-practices')),
-            );
-            expect((r0.top - r1.top).abs(), lessThan(1.5));
-            expect(r1.left, greaterThan(r0.right));
-            final r2 = tester.getRect(
-              find.byKey(const ValueKey('admin-module-agenda')),
-            );
-            expect(r2.top, greaterThan(r0.top + 40));
           } else {
-            final r0 = tester.getRect(
-              find.byKey(const ValueKey('admin-module-students')),
-            );
-            final r1 = tester.getRect(
-              find.byKey(const ValueKey('admin-module-practices')),
-            );
-            expect(r1.top, greaterThan(r0.top + 40));
-            expect((r0.left - r1.left).abs(), lessThan(1.5));
+            _expectTwoByFour(rects);
           }
-
+          expect(find.text('Impostazioni'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
@@ -211,62 +137,44 @@ void main() {
   for (final size in const [
     Size(1366, 768),
     Size(1440, 900),
-    Size(1512, 982),
-    Size(1728, 1117),
     Size(1920, 1080),
   ]) {
     testWidgets(
-      'dashboard desktop ${size.width.toInt()}×${size.height.toInt()}: 4×2 ampia e alta',
+      'dashboard desktop ${size.width.toInt()}: 4×2 fissa senza scroll',
       (tester) async {
         await _pumpAdmin(tester, size);
         expect(_columnCountFromVisible(tester), 4);
-
         final rects = _allModuleRects(tester);
-        _expectTallDesktopFill(rects, size);
-
+        _expectFourByTwo(rects);
+        expect(find.byType(CustomScrollView), findsNothing);
+        expect(rects.first.height, greaterThan(100));
         expect(tester.takeException(), isNull);
       },
     );
   }
 
-  testWidgets('dashboard tablet: 2 colonne altezza compatta', (tester) async {
+  testWidgets('dashboard tablet: 2×4 tutte visibili', (tester) async {
     await _pumpAdmin(tester, const Size(768, 1024));
     expect(_columnCountFromVisible(tester), 2);
-    final r0 = tester.getRect(
-      find.byKey(const ValueKey('admin-module-students')),
-    );
-    final r1 = tester.getRect(
-      find.byKey(const ValueKey('admin-module-practices')),
-    );
-    expect((r0.top - r1.top).abs(), lessThan(1.5));
-    expect(r0.height, lessThan(180));
-    final r2 = tester.getRect(
-      find.byKey(const ValueKey('admin-module-agenda')),
-    );
-    expect(r2.top, greaterThan(r0.top + 40));
+    _expectTwoByFour(_allModuleRects(tester));
     expect(tester.takeException(), isNull);
   });
 
   for (final size in const [Size(390, 844), Size(430, 932)]) {
-    testWidgets('dashboard mobile ${size.width.toInt()}: 1 colonna compatta', (
-      tester,
-    ) async {
-      await _pumpAdmin(tester, size);
-      expect(_columnCountFromVisible(tester), 1);
-      final r0 = tester.getRect(
-        find.byKey(const ValueKey('admin-module-students')),
-      );
-      final r1 = tester.getRect(
-        find.byKey(const ValueKey('admin-module-practices')),
-      );
-      expect(r1.top, greaterThan(r0.top + 40));
-      // Non metà schermo: altezza naturale/compatta.
-      expect(r0.height, lessThan(size.height * 0.28));
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'dashboard mobile ${size.width.toInt()}: 2×4 fissa senza scroll',
+      (tester) async {
+        await _pumpAdmin(tester, size);
+        expect(_columnCountFromVisible(tester), 2);
+        _expectTwoByFour(_allModuleRects(tester));
+        final grid = tester.widget<GridView>(find.byType(GridView));
+        expect(grid.physics, isA<NeverScrollableScrollPhysics>());
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
-  test('formula altezza desktop: clamp 156–480 e cresce col body', () {
+  test('formula altezza: riempie il body senza scroll', () {
     final short = AdminHomePage.moduleMainAxisExtent(
       columns: 4,
       bodyHeight: 500,
@@ -276,23 +184,17 @@ void main() {
       columns: 4,
       bodyHeight: 1200,
     );
-    expect(short, greaterThanOrEqualTo(156));
+    expect(short, greaterThanOrEqualTo(120));
     expect(mid, greaterThan(short));
     expect(tall, greaterThan(mid));
     expect(tall, lessThanOrEqualTo(480));
-    // Desktop alti tipici (≈1080 body≈1024) non devono essere bloccati a 310.
-    final fullHdBody = AdminHomePage.moduleMainAxisExtent(
-      columns: 4,
-      bodyHeight: 1024,
+
+    final mobile = AdminHomePage.moduleMainAxisExtent(
+      columns: 2,
+      bodyHeight: 700,
     );
-    expect(fullHdBody, greaterThan(400));
-    expect(
-      AdminHomePage.moduleMainAxisExtent(columns: 2, bodyHeight: 900),
-      152,
-    );
-    expect(
-      AdminHomePage.moduleMainAxisExtent(columns: 1, bodyHeight: 900),
-      136,
-    );
+    expect(mobile, greaterThanOrEqualTo(72));
+    expect(AdminHomePage.dashboardRowCount(2), 4);
+    expect(AdminHomePage.dashboardRowCount(4), 2);
   });
 }

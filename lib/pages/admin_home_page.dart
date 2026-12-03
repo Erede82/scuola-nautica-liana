@@ -45,59 +45,65 @@ class AdminHomePage extends StatelessWidget {
   static const Color _textSecondaryColor = AppVisual.inkMuted;
 
   static const double _pageHorizontalPadding = 16;
-  static const double _moduleGridSpacing = 16;
+  static const double _moduleGridSpacing = 10;
 
   /// Padding verticali desktop (header + griglia) usati per l'altezza dinamica.
-  static const double _desktopHeaderTopPad = 14;
-  static const double _desktopHeaderToGridGap = 14;
-  static const double _desktopGridBottomPad = 20;
+  static const double _desktopHeaderTopPad = 10;
+  static const double _desktopHeaderToGridGap = 10;
+  static const double _desktopGridBottomPad = 12;
 
   /// Stima altezza blocco titolo + "Nuova pratica" (riga desktop).
   static const double _desktopHeaderEstimate = 56;
 
-  static const double _minDesktopCardExtent = 156;
+  /// Stima header mobile compatto (titolo + CTA).
+  static const double _mobileHeaderEstimate = 118;
+
+  static const double _minFixedCardExtent = 72;
+  static const double _minDesktopCardExtent = 120;
 
   /// Cap di sicurezza alto: sui desktop testati la viewport guida l'altezza.
   static const double _maxDesktopCardExtent = 480;
+
+  static const int moduleCount = 8;
 
   /// Larghezza utile della griglia: viewport meno padding laterale (no cap desktop).
   double _contentWidth(double viewportWidth) {
     return viewportWidth - _pageHorizontalPadding * 2;
   }
 
-  /// Colonne moduli sulla larghezza reale della viewport (prima del padding).
-  /// `<620` → 1, `620–979` → 2, `≥980` → 4.
+  /// Colonne moduli: Home fissa senza scroll → mai 1 colonna.
+  /// `<980` → 2 (4 righe), `≥980` → 4 (2 righe).
   static int dashboardColumnCount(double viewportWidth) {
     if (viewportWidth >= 980) return 4;
-    if (viewportWidth >= 620) return 2;
-    return 1;
+    return 2;
   }
 
-  /// Altezza card: fissa su mobile/tablet; su desktop (4 col) adattiva al body.
+  static int dashboardRowCount(int columns) =>
+      (moduleCount + columns - 1) ~/ columns;
+
+  /// Altezza card che riempie il body senza scroll (Home fissa).
   ///
-  /// Formula desktop:
-  /// `available = bodyHeight - headerPads - headerEstimate - gridBottom - rowGap`
-  /// `cardHeight = (available / 2).clamp(156, 480)`
+  /// `available = bodyHeight - headerPads - headerEstimate - gridBottom - rowGaps`
+  /// `cardHeight = (available / rows).clamp(min, max)`
   static double moduleMainAxisExtent({
     required int columns,
     required double bodyHeight,
+    double? headerBlockHeight,
   }) {
-    switch (columns) {
-      case 4:
-        final overhead =
-            _desktopHeaderTopPad +
-            _desktopHeaderEstimate +
-            _desktopHeaderToGridGap +
-            _desktopGridBottomPad +
-            _moduleGridSpacing;
-        final available = bodyHeight - overhead;
-        final raw = available / 2;
-        return raw.clamp(_minDesktopCardExtent, _maxDesktopCardExtent);
-      case 2:
-        return 152;
-      default:
-        return 136;
-    }
+    final rows = dashboardRowCount(columns);
+    final isDesktop = columns >= 4;
+    final headerTop = isDesktop ? _desktopHeaderTopPad : 8.0;
+    final gridTop = isDesktop ? _desktopHeaderToGridGap : 8.0;
+    final gridBottom = isDesktop ? _desktopGridBottomPad : 8.0;
+    final headerH =
+        headerBlockHeight ??
+        (isDesktop ? _desktopHeaderEstimate : _mobileHeaderEstimate);
+    final rowGaps = _moduleGridSpacing * (rows - 1);
+    final overhead = headerTop + headerH + gridTop + gridBottom + rowGaps;
+    final available = bodyHeight - overhead;
+    final raw = available / rows;
+    final minExtent = isDesktop ? _minDesktopCardExtent : _minFixedCardExtent;
+    return raw.clamp(minExtent, _maxDesktopCardExtent);
   }
 
   void _openPlaceholder(
@@ -269,65 +275,22 @@ class AdminHomePage extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final viewportWidth = constraints.maxWidth;
-                final bodyHeight = constraints.maxHeight;
                 final contentWidth = _contentWidth(viewportWidth);
-
                 final moduleColumns = dashboardColumnCount(viewportWidth);
-                final isNarrow = moduleColumns == 1;
                 final isDesktopGrid = moduleColumns == 4;
-                final moduleExtent = moduleMainAxisExtent(
-                  columns: moduleColumns,
-                  bodyHeight: bodyHeight,
-                );
                 final headerTopPad = isDesktopGrid
                     ? _desktopHeaderTopPad
-                    : 18.0;
+                    : 8.0;
                 final gridTopGap = isDesktopGrid
                     ? _desktopHeaderToGridGap
-                    : 18.0;
+                    : 8.0;
                 final gridBottomPad = isDesktopGrid
                     ? _desktopGridBottomPad
-                    : 28.0;
+                    : 8.0;
 
-                final header = isNarrow
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Moduli gestionali',
-                            style: textTheme.titleLarge?.copyWith(
-                              color: _textPrimaryColor,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Accesso rapido alle aree operative della scuola.',
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: _textSecondaryColor,
-                              height: 1.25,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: FilledButton.icon(
-                              onPressed: () =>
-                                  _onNewPracticeFromDashboard(context),
-                              icon: const Icon(
-                                Icons.add_circle_outline_rounded,
-                                size: 20,
-                              ),
-                              label: const Text('Nuova pratica'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppVisual.logoBlue,
-                                foregroundColor: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Row(
+                // Header compatto: niente sottotitolo su schermi stretti.
+                final header = isDesktopGrid
+                    ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
@@ -370,12 +333,43 @@ class AdminHomePage extends StatelessWidget {
                             ),
                           ),
                         ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Moduli gestionali',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: _textPrimaryColor,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: FilledButton.icon(
+                              onPressed: () =>
+                                  _onNewPracticeFromDashboard(context),
+                              icon: const Icon(
+                                Icons.add_circle_outline_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('Nuova pratica'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppVisual.logoBlue,
+                                foregroundColor: Colors.white,
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       );
 
-                // iOS PWA: il default Material (BouncingScrollPhysics) lascia
-                // overscroll elastico sulla Home; su WebKit il bounce propaga al
-                // viewport e rivela Capri (splash/startup) sotto il canvas.
-                // Clamping solo sulla Home: Quiz/Agenda/altrove restano invariati.
+                // Home fissa: nessun scroll. La griglia riempie lo spazio residuo.
                 return Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: _pageHorizontalPadding,
@@ -384,63 +378,74 @@ class AdminHomePage extends StatelessWidget {
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: contentWidth),
-                      child: ScrollConfiguration(
-                        behavior: const _AdminHomeNoBounceScrollBehavior(),
-                        child: CustomScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(
-                            parent: ClampingScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(0, headerTopPad, 0, 0),
+                            child: header,
                           ),
-                          slivers: [
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                0,
-                                headerTopPad,
-                                0,
-                                0,
-                              ),
-                              sliver: SliverToBoxAdapter(child: header),
-                            ),
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                0,
-                                gridTopGap,
-                                0,
-                                gridBottomPad,
-                              ),
-                              sliver: SliverGrid(
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: moduleColumns,
-                                      mainAxisSpacing: _moduleGridSpacing,
-                                      crossAxisSpacing: _moduleGridSpacing,
-                                      mainAxisExtent: moduleExtent,
-                                    ),
-                                delegate: SliverChildBuilderDelegate((
-                                  context,
-                                  index,
-                                ) {
-                                  final module = _managementModules[index];
-                                  return KeyedSubtree(
-                                    key: ValueKey<String>(
-                                      'admin-module-${module.kind.name}',
-                                    ),
-                                    child: _ManagementModuleCard(
-                                      module: module,
-                                      tallDesktop:
-                                          isDesktopGrid &&
-                                          moduleExtent >= 200 &&
-                                          viewportWidth >= 1200,
-                                      onTap: () => _openManagementModule(
-                                        context,
-                                        module.kind,
-                                      ),
-                                    ),
+                          SizedBox(height: gridTopGap),
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(bottom: gridBottomPad),
+                              child: LayoutBuilder(
+                                builder: (context, gridConstraints) {
+                                  final rows = dashboardRowCount(
+                                    moduleColumns,
                                   );
-                                }, childCount: _managementModules.length),
+                                  final rowGaps =
+                                      _moduleGridSpacing * (rows - 1);
+                                  final rawExtent =
+                                      (gridConstraints.maxHeight - rowGaps) /
+                                      rows;
+                                  final minExtent = isDesktopGrid
+                                      ? _minDesktopCardExtent
+                                      : _minFixedCardExtent;
+                                  final moduleExtent = rawExtent.clamp(
+                                    minExtent,
+                                    _maxDesktopCardExtent,
+                                  );
+                                  // 2 colonne su mobile/tablet: card verticali
+                                  // (evita overflow titolo+badge in larghezza).
+                                  final compact = !isDesktopGrid;
+                                  return GridView.builder(
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: moduleColumns,
+                                          mainAxisSpacing: _moduleGridSpacing,
+                                          crossAxisSpacing: _moduleGridSpacing,
+                                          mainAxisExtent: moduleExtent,
+                                        ),
+                                    itemCount: _managementModules.length,
+                                    itemBuilder: (context, index) {
+                                      final module = _managementModules[index];
+                                      return KeyedSubtree(
+                                        key: ValueKey<String>(
+                                          'admin-module-${module.kind.name}',
+                                        ),
+                                        child: _ManagementModuleCard(
+                                          module: module,
+                                          compact: compact,
+                                          tallDesktop:
+                                              isDesktopGrid &&
+                                              moduleExtent >= 200 &&
+                                              viewportWidth >= 1200,
+                                          onTap: () => _openManagementModule(
+                                            context,
+                                            module.kind,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  );
+                                },
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -452,16 +457,6 @@ class AdminHomePage extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-/// ScrollBehavior locale: nessuna BouncingScrollPhysics (né come ancestor).
-final class _AdminHomeNoBounceScrollBehavior extends MaterialScrollBehavior {
-  const _AdminHomeNoBounceScrollBehavior();
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) {
-    return const ClampingScrollPhysics();
   }
 }
 
@@ -577,31 +572,93 @@ class _ManagementModuleCard extends StatelessWidget {
     required this.module,
     required this.onTap,
     this.tallDesktop = false,
+    this.compact = false,
   });
 
   final _ManagementModule module;
   final VoidCallback onTap;
   final bool tallDesktop;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final iconBox = tallDesktop ? 60.0 : 52.0;
-    final iconSize = tallDesktop ? 30.0 : 28.0;
-    final hPad = tallDesktop ? 18.0 : 14.0;
-    final vPad = tallDesktop ? 18.0 : 14.0;
+    final radius = compact ? 12.0 : 14.0;
+    if (compact) {
+      // 2 colonne su iPhone: layout verticale, evita overflow orizzontale.
+      return Material(
+        color: AdminHomePage._cardColor,
+        borderRadius: BorderRadius.circular(radius),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(radius),
+          child: Container(
+            width: double.infinity,
+            height: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: AppVisual.border),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppVisual.brandAzure.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    module.icon,
+                    size: 20,
+                    color: AdminHomePage._primaryColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  module.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: textTheme.titleSmall?.copyWith(
+                    color: AdminHomePage._textPrimaryColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                    height: 1.15,
+                  ),
+                ),
+                if (!module.available) ...[
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: const _ComingSoonBadge(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final iconBox = tallDesktop ? 60.0 : 48.0;
+    final iconSize = tallDesktop ? 30.0 : 26.0;
+    final hPad = tallDesktop ? 18.0 : 12.0;
+    final vPad = tallDesktop ? 18.0 : 12.0;
     return Material(
       color: AdminHomePage._cardColor,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(radius),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(radius),
         child: Container(
           width: double.infinity,
           height: double.infinity,
           padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(radius),
             border: Border.all(color: AppVisual.border),
           ),
           child: Row(
@@ -638,24 +695,25 @@ class _ManagementModuleCard extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                               fontSize:
                                   (textTheme.titleMedium?.fontSize ?? 16) +
-                                  (tallDesktop ? 2 : 1),
+                                  (tallDesktop ? 2 : 0),
+                              height: 1.15,
                             ),
                           ),
                         ),
                         if (!module.available) const _ComingSoonBadge(),
                       ],
                     ),
-                    SizedBox(height: tallDesktop ? 8 : 6),
+                    SizedBox(height: tallDesktop ? 8 : 4),
                     Text(
                       module.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyMedium?.copyWith(
                         color: AdminHomePage._textSecondaryColor,
-                        height: 1.25,
+                        height: 1.2,
                         fontSize:
                             (textTheme.bodyMedium?.fontSize ?? 14) +
-                            (tallDesktop ? 1 : 0.5),
+                            (tallDesktop ? 1 : -0.5),
                       ),
                     ),
                   ],
@@ -789,7 +847,8 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
           ),
         ),
         homeLogoKey: const ValueKey('admin-module-home'),
-        homeLogoOnPressed: () => Navigator.of(context).pop(),
+        // Solo icona Home: chiude moduli/schede e torna alla Home admin root.
+        homeLogoOnPressed: () => lianaNavigateToAppHome(context),
         actions: const [AdminInboxBellAction()],
       ),
       drawer: _AdminDrawer(
@@ -807,7 +866,7 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
           );
         },
       ),
-      // Frecce moduli nell'AppBar; sezioni anche da drawer / Home.
+      // Frecce moduli = cambio sezione; ritorno alla Home solo via logo Home.
       body: _buildModuleContent(module),
     );
   }
