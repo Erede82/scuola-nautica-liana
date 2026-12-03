@@ -119,21 +119,43 @@
       src: url('assets/google_fonts/Montserrat-Bold.ttf') format('truetype');
     }
     /* RELEASE.FINAL: root Navy permanente; Capri solo sull'overlay splash. */
+    /* iOS PWA 2026.12.03.7+: overscroll-behavior da solo NON basta.
+       Pin fixed del documento + flutter-view: evita rubber-band WebKit del
+       viewport che espone splash Capri / apple-touch-startup-image. */
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
+      position: fixed;
+      inset: 0;
       background-color: #005E83;
       overflow: hidden;
-      /* iOS PWA: evita rubber-band laterale che rivela Capri splash/DOM sotto. */
       overscroll-behavior: none;
       overscroll-behavior-x: none;
-      touch-action: pan-y;
+      overscroll-behavior-y: none;
+      touch-action: manipulation;
     }
-    /* Canvas Flutter opaco: durante drawer/transizioni non traspare Capri. */
-    flutter-view, .flt-glass-pane, flt-glass-pane {
+    /* Underlay canvas: dopo remove splash, qualsiasi peek DOM = beige app. */
+    #liana-canvas-underlay {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
       background-color: #C7B299;
+      pointer-events: none;
+    }
+    /* Canvas Flutter opaco + pin: non traspare Capri; non scorre col documento. */
+    flutter-view, .flt-glass-pane, flt-glass-pane {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      z-index: 1;
+      overflow: hidden;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
+      background-color: #C7B299;
+      touch-action: manipulation;
     }
     /* RELEASE.IOS-SENTINEL: Navy solo sotto le icone status (PWA iOS).
        Non ripetere i 47px di inset Flutter: sulla Welcome la foto non deve
@@ -235,6 +257,9 @@
     z-index 9500 < splash 9999 → Capri intro resta full-screen.
   -->
   <div id="liana-ios-status-sentinel" aria-hidden="true"></div>
+
+  <!-- Beige sotto Capri: peek post-splash / rubber-band ≠ Capri+logo. -->
+  <div id="liana-canvas-underlay" aria-hidden="true"></div>
 
   <!--
     STARTUP.DECISIVE: Capri + logo + titolo.

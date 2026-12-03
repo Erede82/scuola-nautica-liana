@@ -372,6 +372,10 @@ class AdminHomePage extends StatelessWidget {
                         ],
                       );
 
+                // iOS PWA: il default Material (BouncingScrollPhysics) lascia
+                // overscroll elastico sulla Home; su WebKit il bounce propaga al
+                // viewport e rivela Capri (splash/startup) sotto il canvas.
+                // Clamping solo sulla Home: Quiz/Agenda/altrove restano invariati.
                 return Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: _pageHorizontalPadding,
@@ -380,52 +384,63 @@ class AdminHomePage extends StatelessWidget {
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: contentWidth),
-                      child: CustomScrollView(
-                        slivers: [
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(0, headerTopPad, 0, 0),
-                            sliver: SliverToBoxAdapter(child: header),
+                      child: ScrollConfiguration(
+                        behavior: const _AdminHomeNoBounceScrollBehavior(),
+                        child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: ClampingScrollPhysics(),
                           ),
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              0,
-                              gridTopGap,
-                              0,
-                              gridBottomPad,
+                          slivers: [
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                0,
+                                headerTopPad,
+                                0,
+                                0,
+                              ),
+                              sliver: SliverToBoxAdapter(child: header),
                             ),
-                            sliver: SliverGrid(
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: moduleColumns,
-                                    mainAxisSpacing: _moduleGridSpacing,
-                                    crossAxisSpacing: _moduleGridSpacing,
-                                    mainAxisExtent: moduleExtent,
-                                  ),
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final module = _managementModules[index];
-                                return KeyedSubtree(
-                                  key: ValueKey<String>(
-                                    'admin-module-${module.kind.name}',
-                                  ),
-                                  child: _ManagementModuleCard(
-                                    module: module,
-                                    tallDesktop:
-                                        isDesktopGrid &&
-                                        moduleExtent >= 200 &&
-                                        viewportWidth >= 1200,
-                                    onTap: () => _openManagementModule(
-                                      context,
-                                      module.kind,
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                0,
+                                gridTopGap,
+                                0,
+                                gridBottomPad,
+                              ),
+                              sliver: SliverGrid(
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: moduleColumns,
+                                      mainAxisSpacing: _moduleGridSpacing,
+                                      crossAxisSpacing: _moduleGridSpacing,
+                                      mainAxisExtent: moduleExtent,
                                     ),
-                                  ),
-                                );
-                              }, childCount: _managementModules.length),
+                                delegate: SliverChildBuilderDelegate((
+                                  context,
+                                  index,
+                                ) {
+                                  final module = _managementModules[index];
+                                  return KeyedSubtree(
+                                    key: ValueKey<String>(
+                                      'admin-module-${module.kind.name}',
+                                    ),
+                                    child: _ManagementModuleCard(
+                                      module: module,
+                                      tallDesktop:
+                                          isDesktopGrid &&
+                                          moduleExtent >= 200 &&
+                                          viewportWidth >= 1200,
+                                      onTap: () => _openManagementModule(
+                                        context,
+                                        module.kind,
+                                      ),
+                                    ),
+                                  );
+                                }, childCount: _managementModules.length),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -437,6 +452,16 @@ class AdminHomePage extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// ScrollBehavior locale: nessuna BouncingScrollPhysics (né come ancestor).
+final class _AdminHomeNoBounceScrollBehavior extends MaterialScrollBehavior {
+  const _AdminHomeNoBounceScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const ClampingScrollPhysics();
   }
 }
 
