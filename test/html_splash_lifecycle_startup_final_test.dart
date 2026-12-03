@@ -127,4 +127,16 @@ void main() {
     // Rimozione non più via custom event JS.
     expect(html, isNot(contains("addEventListener('liana-welcome-visual-ready'")));
   });
+
+  test('index.html: early dismiss bfcache + sessionStorage (ripristino 28-11)', () {
+    final html = File('web/index.html').readAsStringSync();
+    expect(html, contains('liana_splash_dismissed'));
+    expect(html, contains('liana-splash-dismissed'));
+    expect(html, contains('pageshow'));
+    expect(html, contains('persisted'));
+    expect(html, contains('__lianaInstallSplashReinsertGuard'));
+    expect(html, contains('#C7B299'));
+    expect(html, isNot(contains('lianaPwaEdgeGuardInstalled')));
+    expect(html, isNot(contains('selectSingleEntryHistory')));
+  });
 }

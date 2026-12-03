@@ -14,6 +14,10 @@ void removeSplashDom() {
   _removed = true;
 }
 
+void ensureSplashDomRemovedAfterNavigation() {
+  _removed = true;
+}
+
 /// Legacy no-op: la rimozione è orchestrata da [HtmlSplashLifecycle].
 void dispatchSplashReadyEvent(String eventName) {}
 

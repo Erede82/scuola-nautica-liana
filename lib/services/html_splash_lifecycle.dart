@@ -6,6 +6,7 @@ import '../utils/startup_intro_policy.dart';
 import 'html_splash_lifecycle_stub.dart'
     if (dart.library.html) 'html_splash_lifecycle_web.dart' as impl;
 import 'startup_diagnostics.dart';
+import 'web_navigation_splash_guard.dart';
 
 /// STARTUP.DECISIVE: intro Capri finché Welcome ready **e** min 1500ms.
 abstract final class HtmlSplashLifecycle {
@@ -72,6 +73,8 @@ abstract final class HtmlSplashLifecycle {
 
     impl.removeSplashDom();
     StartupDiagnostics.log('STARTUP_INTRO removed');
+    // Ripristino efacbd3 / live 28-11: Indietro/bfcache non ripresenta Capri.
+    installWebNavigationSplashGuard();
   }
 
   @visibleForTesting
@@ -102,5 +105,11 @@ abstract final class HtmlSplashLifecycle {
     _minElapsed = true;
     StartupDiagnostics.log('STARTUP_MIN_ELAPSED');
     _tryRemove();
+  }
+
+  /// Dopo Indietro browser/PWA: assicurati che lo splash Capri non riappaia.
+  static void ensureRemovedAfterBrowserNavigation() {
+    if (!_removed) return;
+    impl.ensureSplashDomRemovedAfterNavigation();
   }
 }

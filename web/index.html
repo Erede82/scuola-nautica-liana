@@ -185,6 +185,23 @@
       font-family: 'Montserrat', Helvetica, Arial, sans-serif;
       color: #fff;
     }
+    /* Ripristino live 28-11 / efacbd3: dopo dismiss Capri non dipinge più. */
+    html.liana-splash-dismissed #liana-splash {
+      display: none !important;
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      background: transparent !important;
+    }
+    html.liana-splash-dismissed #liana-splash img,
+    html.liana-splash-dismissed #liana-splash .liana-splash-title {
+      display: none !important;
+    }
+    /* Swipe-back iOS: sotto il canvas niente Navy/Capri+logo. */
+    html.liana-splash-dismissed,
+    html.liana-splash-dismissed body {
+      background-color: #C7B299 !important;
+    }
     .liana-splash-brand {
       display: flex;
       flex-direction: column;
@@ -221,6 +238,64 @@
   <script>
     (function () {
       try {
+        // Ripristino live 28-11: dismiss Capri persistente (bfcache / Indietro).
+        // NON rimuovere Capri al primo pageshow di cold-start.
+        function splashAlreadyDismissed() {
+          try {
+            return sessionStorage.getItem('liana_splash_dismissed') === '1';
+          } catch (_) {
+            return false;
+          }
+        }
+        function dismissSplashDom() {
+          try {
+            sessionStorage.setItem('liana_splash_dismissed', '1');
+          } catch (_) {}
+          document.documentElement.classList.add('liana-splash-dismissed');
+          var el = document.getElementById('liana-splash');
+          if (el) el.remove();
+          try {
+            document.documentElement.style.backgroundColor = '#C7B299';
+            if (document.body) document.body.style.backgroundColor = '#C7B299';
+          } catch (_) {}
+          window.__lianaInstallSplashReinsertGuard();
+        }
+        window.__lianaInstallSplashReinsertGuard = function () {
+          if (window.__lianaSplashReinsertGuardInstalled) return;
+          window.__lianaSplashReinsertGuardInstalled = true;
+          try {
+            if (!document.body || typeof MutationObserver === 'undefined') return;
+            var obs = new MutationObserver(function () {
+              var again = document.getElementById('liana-splash');
+              if (!again) return;
+              try {
+                again.remove();
+              } catch (_) {}
+              document.documentElement.classList.add('liana-splash-dismissed');
+              try {
+                sessionStorage.setItem('liana_splash_dismissed', '1');
+              } catch (_) {}
+            });
+            obs.observe(document.body, { childList: true, subtree: true });
+          } catch (_) {}
+        };
+        function dismissIfSessionOrBfcache(ev) {
+          var fromBfcache = !!(ev && ev.persisted);
+          if (splashAlreadyDismissed() || fromBfcache) dismissSplashDom();
+        }
+        window.addEventListener('pageshow', dismissIfSessionOrBfcache);
+        window.addEventListener('popstate', function () {
+          if (splashAlreadyDismissed()) dismissSplashDom();
+        });
+        window.addEventListener('hashchange', function () {
+          if (splashAlreadyDismissed()) dismissSplashDom();
+        });
+        if (splashAlreadyDismissed()) {
+          document.documentElement.classList.add('liana-splash-dismissed');
+          var early = document.getElementById('liana-splash');
+          if (early) early.remove();
+        }
+
         var hash = location.hash || '';
         var search = location.search || '';
         var pathname = location.pathname || '/';
@@ -262,8 +337,9 @@
   <div id="liana-canvas-underlay" aria-hidden="true"></div>
 
   <!--
-    STARTUP.DECISIVE: Capri + logo + titolo.
-    Rimozione SOLO da Flutter (WELCOME_VISUAL_READY ∧ 1500ms).
+    STARTUP.DECISIVE: Capri + logo + titolo (cold start).
+    Rimozione da Flutter (WELCOME_VISUAL_READY ∧ 1500ms).
+    Early dismiss HTML: sessionStorage + pageshow.persisted (Safari bfcache / Indietro).
     Nessuna rimozione a flutter-first-frame.
   -->
   <div id="liana-splash" aria-hidden="true">
