@@ -209,6 +209,18 @@ class _QrCard extends StatelessWidget {
               height: 1.35,
             ),
           ),
+          const SizedBox(height: 10),
+          Text(
+            'Questo codice è destinato a essere mostrato sul computer. '
+            'Non permette l’accesso amministratore tramite QR.',
+            key: const Key('accedi_da_pc_admin_clarification'),
+            textAlign: TextAlign.center,
+            style: textTheme.bodySmall?.copyWith(
+              color: _AccediPalette.logoBlue.withValues(alpha: 0.92),
+              fontWeight: FontWeight.w600,
+              height: 1.35,
+            ),
+          ),
           const SizedBox(height: 16),
           DeviceLoginPcQrPanel(
             schoolKiosk: schoolKiosk,

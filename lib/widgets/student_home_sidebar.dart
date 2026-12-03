@@ -7,7 +7,9 @@ import '../pages/account_change_password_page.dart';
 import '../pages/account_contacts_page.dart';
 import '../pages/account_profile_page.dart';
 import '../pages/backoffice/backoffice_entry_page.dart';
+import '../pages/collega_computer_page.dart';
 import '../services/auth_identity.dart';
+import '../services/device_login_student_access.dart';
 import '../services/student_area_context.dart';
 import '../services/auth_logout_navigation.dart';
 import '../services/demo_student_enrollment.dart';
@@ -222,6 +224,25 @@ class StudentHomeSidebar extends StatelessWidget {
                     onTap: () =>
                         _push(context, const AccountChangePasswordPage()),
                   ),
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      studentSession,
+                      staffAccessNotifier,
+                    ]),
+                    builder: (context, _) {
+                      if (!canUseStudentDeviceLoginFromContext(context)) {
+                        return const SizedBox.shrink();
+                      }
+                      return _navTile(
+                        context,
+                        key: const Key('drawer_collega_computer'),
+                        icon: Icons.qr_code_scanner_rounded,
+                        label: 'Collega un computer',
+                        onTap: () =>
+                            _push(context, const CollegaComputerPage()),
+                      );
+                    },
+                  ),
                   const SizedBox(height: 14),
                 ] else ...[
                   _sectionLabel('IL TUO ACCOUNT'),
@@ -400,6 +421,7 @@ class StudentHomeSidebar extends StatelessWidget {
 
   static Widget _navTile(
     BuildContext context, {
+    Key? key,
     IconData? icon,
     Widget? leading,
     required String label,
@@ -412,6 +434,7 @@ class StudentHomeSidebar extends StatelessWidget {
     );
     final textTheme = Theme.of(context).textTheme;
     return ListTile(
+      key: key,
       dense: dense,
       visualDensity: dense ? VisualDensity.compact : VisualDensity.standard,
       leading:

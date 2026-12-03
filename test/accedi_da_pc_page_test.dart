@@ -20,6 +20,14 @@ void main() {
     expect(find.text('QR per computer'), findsWidgets);
     expect(find.text('Come funziona'), findsOneWidget);
     expect(find.textContaining('Collega un computer'), findsWidgets);
+    expect(
+      find.byKey(const Key('accedi_da_pc_admin_clarification')),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Non permette l’accesso amministratore tramite QR'),
+      findsOneWidget,
+    );
     expect(find.text('Torna all’accesso'), findsWidgets);
     expect(find.byType(DeviceLoginPcQrPanel), findsOneWidget);
 
