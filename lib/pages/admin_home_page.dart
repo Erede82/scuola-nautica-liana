@@ -11,12 +11,14 @@ import '../services/auth_logout_navigation.dart';
 import '../services/demo_student_enrollment.dart';
 import '../services/staff_access_service.dart';
 import '../utils/admin_access_utils.dart';
+import '../widgets/admin_inbox_bell_action.dart';
 import '../widgets/backoffice/backoffice_new_practice_dialog.dart';
 import '../widgets/branded_app_bar_title.dart';
 import '../widgets/liana_drawer_metrics.dart';
 import '../widgets/staff/staff_access_gate.dart';
 import 'accedi_da_pc_page.dart';
 import 'account_hub_page.dart';
+import 'admin_inbox_page.dart';
 import 'backoffice/accounting_payments_directory_page.dart';
 import 'backoffice/guidance_appointments_directory_page.dart';
 import 'backoffice/online_payments_admin_page.dart';
@@ -244,6 +246,7 @@ class AdminHomePage extends StatelessWidget {
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
             ),
+            actions: const [AdminInboxBellAction()],
           ),
           drawer: _AdminDrawer(
             onOpenPlaceholder: (title, message, icon) {
@@ -758,6 +761,7 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
         ),
         homeLogoKey: const ValueKey('admin-module-home'),
         homeLogoOnPressed: () => Navigator.of(context).pop(),
+        actions: const [AdminInboxBellAction()],
       ),
       drawer: _AdminDrawer(
         onOpenPlaceholder: (title, message, icon) {
@@ -949,6 +953,19 @@ class _AdminDrawer extends StatelessWidget {
                     if (nav.canPop()) {
                       nav.popUntil((route) => route.isFirst);
                     }
+                  },
+                ),
+                _DrawerItem(
+                  icon: Icons.notifications_outlined,
+                  label: 'Notifiche registrazioni',
+                  onTap: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    nav.push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AdminInboxPage(),
+                      ),
+                    );
                   },
                 ),
                 _DrawerItem(
