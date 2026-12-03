@@ -70,17 +70,34 @@ class SectionAppBarTitle extends StatelessWidget {
           fontSize: 17,
           fontWeight: FontWeight.w600,
         );
+    final fontSize = textStyle.fontSize ?? 17;
 
-    return Text(
-      title,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      softWrap: true,
-      textAlign: TextAlign.center,
-      style: textStyle.copyWith(
-        height: 1.15,
-        fontSize: textStyle.fontSize ?? 17,
-      ),
+    // Una sola riga: su iPhone con hamburger/frecce/logo lo spazio centrale
+    // è stretto; FittedBox riduce il font solo se la larghezza non basta.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        // Sotto ~210px (moduli admin su iPhone) parte da un base leggermente
+        // più compatto; FittedBox può ridurre ancora se necessario.
+        final tunedSize = maxW > 0 && maxW < 210
+            ? math.min(fontSize, 15.5)
+            : fontSize;
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          child: Text(
+            title,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.visible,
+            textAlign: TextAlign.center,
+            style: textStyle.copyWith(
+              height: 1.1,
+              fontSize: tunedSize,
+            ),
+          ),
+        );
+      },
     );
   }
 }

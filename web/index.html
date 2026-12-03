@@ -126,6 +126,14 @@
       height: 100%;
       background-color: #005E83;
       overflow: hidden;
+      /* iOS PWA: evita rubber-band laterale che rivela Capri splash/DOM sotto. */
+      overscroll-behavior: none;
+      overscroll-behavior-x: none;
+      touch-action: pan-y;
+    }
+    /* Canvas Flutter opaco: durante drawer/transizioni non traspare Capri. */
+    flutter-view, .flt-glass-pane, flt-glass-pane {
+      background-color: #C7B299;
     }
     /* RELEASE.IOS-SENTINEL: Navy solo sotto le icone status (PWA iOS).
        Non ripetere i 47px di inset Flutter: sulla Welcome la foto non deve

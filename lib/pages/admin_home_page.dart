@@ -233,6 +233,9 @@ class AdminHomePage extends StatelessWidget {
         return PopScope(
           canPop: false,
           child: Scaffold(
+          // Solo hamburger: lo swipe edge iOS lasciava la Home spostata
+          // rivelando Capri/DOM sotto. Drawer resta apribile dal menu.
+          drawerEnableOpenDragGesture: false,
           backgroundColor: _backgroundColor,
           appBar: lianaAppBar(
             context: context,
@@ -725,6 +728,7 @@ class _ManagementModulePageState extends State<_ManagementModulePage> {
 
     return Scaffold(
       backgroundColor: AppVisual.canvas,
+      drawerEnableOpenDragGesture: false,
       appBar: lianaAppBar(
         context: context,
         title: module.title,
