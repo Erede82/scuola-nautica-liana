@@ -136,7 +136,9 @@ void main() {
     expect(html, contains('persisted'));
     expect(html, contains('__lianaInstallSplashReinsertGuard'));
     expect(html, contains('#C7B299'));
-    expect(html, isNot(contains('lianaPwaEdgeGuardInstalled')));
+    // Edge-back guard presente ma senza collapse agresivo della history.
+    expect(html, contains('__lianaEnsureIosPwaEdgeBackGuard'));
+    expect(html, contains('lianaEdgeGuard'));
     expect(html, isNot(contains('selectSingleEntryHistory')));
   });
 }
