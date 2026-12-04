@@ -1,10 +1,18 @@
 import 'liana_url_strategy_stub.dart'
     if (dart.library.html) 'liana_url_strategy_web.dart' as impl;
 
+export '../utils/liana_history_policy.dart';
+
 /// Configura la URL strategy Liana (web: root sempre `/#/`; altrimenti no-op).
 ///
 /// Da chiamare **prima** di [runApp].
+/// Su PWA iOS standalone, dopo sessione autenticata, i `pushState` Flutter
+/// diventano `replaceState` (vedi [LianaHistoryPolicy]).
 void configureLianaUrlStrategy() => impl.configureLianaUrlStrategy();
+
+/// Aggiorna il flag “shell autenticata” per la policy history (no-op non-web).
+void syncLianaHistoryAuthenticatedShell(bool authenticated) =>
+    impl.syncLianaHistoryAuthenticatedShell(authenticated);
 
 /// Serializzazione hash URL Liana (pura, testabile senza browser).
 ///

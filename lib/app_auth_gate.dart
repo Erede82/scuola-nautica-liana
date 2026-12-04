@@ -14,6 +14,7 @@ import 'services/auth_gate_bootstrap.dart';
 import 'services/auth_logout_navigation.dart';
 import 'services/demo_student_enrollment.dart';
 import 'services/html_splash_lifecycle.dart';
+import 'services/liana_url_strategy.dart';
 import 'services/staff_access_service.dart';
 import 'services/startup_diagnostics.dart';
 import 'services/student_session_resume.dart';
@@ -76,6 +77,11 @@ class _AppAuthGateState extends State<AppAuthGate> {
             data.event == AuthChangeEvent.signedIn ||
             data.event == AuthChangeEvent.tokenRefreshed) {
           _profileRecoveryExhausted = false;
+        }
+        if (data.event == AuthChangeEvent.signedIn) {
+          syncLianaHistoryAuthenticatedShell(true);
+        } else if (data.event == AuthChangeEvent.signedOut) {
+          syncLianaHistoryAuthenticatedShell(false);
         }
         if (mounted) setState(() {});
       });

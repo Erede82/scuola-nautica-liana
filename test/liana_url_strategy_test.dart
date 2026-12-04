@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scuola_nautica_liana/services/liana_url_strategy.dart';
+import 'package:scuola_nautica_liana/utils/liana_history_policy.dart';
 
 void main() {
+  tearDown(LianaHistoryPolicy.resetForTest);
+
   group('prepareLianaHashExternalUrl', () {
     test('root "/" → "/#/"', () {
       expect(
@@ -89,5 +92,22 @@ void main() {
         '/?foo=bar#/login',
       );
     });
+
+    test('extra checkout return query preserved on path', () {
+      expect(
+        prepareLianaHashExternalUrl(
+          internalUrl: '/extra',
+          pathname: '/',
+          search: '?extraCheckout=success',
+        ),
+        '/?extraCheckout=success#/extra',
+      );
+    });
+  });
+
+  test('syncLianaHistoryAuthenticatedShell no-op su VM', () {
+    syncLianaHistoryAuthenticatedShell(true);
+    // Su VM la stub non attiva replace-only (isWeb resta false).
+    expect(LianaHistoryPolicy.replaceOnlyActive, isFalse);
   });
 }

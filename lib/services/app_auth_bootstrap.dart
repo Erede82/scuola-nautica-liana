@@ -5,6 +5,7 @@ import '../config/supabase_config.dart';
 import '../repositories/student_auth_registry.dart';
 import 'device_login_auth_error.dart';
 import 'device_login_pc_session_guard.dart';
+import 'liana_url_strategy.dart';
 import 'staff_access_service.dart';
 import 'startup_diagnostics.dart';
 
@@ -25,6 +26,10 @@ Future<void> bootstrapAppAuth() async {
   await studentAuthRepository.restoreSessionIfAvailable();
   // Listener + snapshot: su cold start anonimo resolve è immediato (no role).
   await initializeStaffAccess();
+  // PWA iOS: replace-only history solo con sessione autenticata.
+  syncLianaHistoryAuthenticatedShell(
+    Supabase.instance.client.auth.currentSession != null,
+  );
   StartupDiagnostics.log('AUTH bootstrapComplete');
 }
 
