@@ -7,6 +7,7 @@ import 'config/supabase_config.dart';
 import 'services/app_auth_bootstrap.dart';
 import 'services/liana_url_strategy.dart';
 import 'services/html_splash_lifecycle.dart';
+import 'services/pwa_runtime_diagnostics.dart';
 import 'services/startup_diagnostics.dart';
 
 Future<void> main() async {
@@ -15,6 +16,8 @@ Future<void> main() async {
   // runtime da fonts.gstatic.com (evita swap metrico al cold start).
   GoogleFonts.config.allowRuntimeFetching = false;
   configureLianaUrlStrategy();
+  // Solo osservazione edge-swipe/history (nessuna mutation navigazione).
+  installPwaRuntimeDiagnosticsProbe();
   StartupDiagnostics.ensureStarted();
   HtmlSplashLifecycle.ensureIntroStarted();
   // Route stale `#/forgot-password`: normalizzata in web/index.html prima di Flutter.
