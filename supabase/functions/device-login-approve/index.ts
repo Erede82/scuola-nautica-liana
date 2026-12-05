@@ -111,12 +111,29 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const { data: row, error } = await admin
     .from("device_login_challenges")
-    .select("id,status,expires_at,user_agent,requester_label,session_mode")
+    .select(
+      "id,status,expires_at,user_agent,requester_label,session_mode,audience,admin_user_id",
+    )
     .eq("id", challengeId)
     .maybeSingle();
 
   if (error || !row) {
     return json({ ok: false, error: "Challenge not found" }, 404);
+  }
+
+  // Non allargare: challenge admin non passano dal flusso studente.
+  const audience = row.audience ?? "student";
+  if (audience !== "student" || row.admin_user_id != null) {
+    await admin.from("device_login_audit_events").insert({
+      event_type: "approve_rejected_admin_audience",
+      challenge_id: challengeId,
+      student_user_id: user.id,
+      detail: String(audience),
+    });
+    return json({
+      ok: false,
+      error: "Flusso riservato agli allievi",
+    }, 403);
   }
   if (new Date(row.expires_at).getTime() <= Date.now()) {
     if (row.status === "pending" || row.status === "approved") {
@@ -171,10 +188,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .update({
       status: "approved",
       student_user_id: user.id,
+      admin_user_id: null,
       approved_at: new Date().toISOString(),
     })
     .eq("id", challengeId)
     .eq("status", "pending")
+    .or("audience.eq.student,audience.is.null")
+    .is("admin_user_id", null)
     .select("id")
     .maybeSingle();
 

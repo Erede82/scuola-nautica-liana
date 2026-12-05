@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../config/device_login_admin_qr_config.dart';
 import '../constants/app_branding.dart';
 import '../domain/backoffice/ids.dart';
 import '../models/student_session.dart';
@@ -9,6 +10,7 @@ import '../repositories/backoffice/backoffice_registry.dart';
 import '../services/auth_identity.dart';
 import '../services/auth_logout_navigation.dart';
 import '../services/demo_student_enrollment.dart';
+import '../services/device_login_admin_access.dart';
 import '../services/staff_access_service.dart';
 import '../utils/admin_access_utils.dart';
 import '../widgets/admin_inbox_bell_action.dart';
@@ -16,9 +18,11 @@ import '../widgets/backoffice/backoffice_new_practice_dialog.dart';
 import '../widgets/branded_app_bar_title.dart';
 import '../widgets/liana_drawer_metrics.dart';
 import '../widgets/staff/staff_access_gate.dart';
+import 'accedi_da_pc_admin_page.dart';
 import 'accedi_da_pc_page.dart';
 import 'account_hub_page.dart';
 import 'admin_inbox_page.dart';
+import 'collega_computer_admin_page.dart';
 import 'backoffice/accounting_payments_directory_page.dart';
 import 'backoffice/guidance_appointments_directory_page.dart';
 import 'backoffice/online_payments_admin_page.dart';
@@ -1127,6 +1131,36 @@ class _AdminDrawer extends StatelessWidget {
                     );
                   },
                 ),
+                // QR gestionale admin (feature flag). Separato dal flusso allievo.
+                if (DeviceLoginAdminQrConfig.enabled &&
+                    canUseAdminDeviceLoginFromContext(context)) ...[
+                  _DrawerItem(
+                    icon: Icons.admin_panel_settings_rounded,
+                    label: 'QR gestionale (PC)',
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AccediDaPcAdminPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  _DrawerItem(
+                    icon: Icons.qr_code_scanner_rounded,
+                    label: 'Scansiona QR gestionale',
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CollegaComputerAdminPage(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
                 if (SchoolWorkstationsAdminPage.featureEnabled)
                   _DrawerItem(
                     icon: Icons.computer_rounded,

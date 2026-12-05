@@ -1,71 +1,37 @@
-# Proposta — QR Login amministratore (solo progettazione)
+# Proposta / stato — QR Login amministratore
 
-**Stato:** NON implementato · NON attivato · NON in release.  
-**Vincolo:** non riutilizzare la challenge QR studente; non rimuovere il gate che impedisce allo staff di approvare QR allievi.
+**Stato:** implementazione **locale** preparata · **NON** attivata · **NON** in release · feature flag OFF.  
+**Vincolo:** non riutilizzare la challenge QR studente; gate staff su approve studente **invariato e rafforzato** (`audience`).
 
 ## Obiettivo
 
-Consentire a un `school_admin` di collegare un computer condiviso via QR, con privilegi admin realmente verificati lato server, senza mescolare il flusso studente.
+Consentire a un `school_admin` di collegare un computer via QR gestionale, con MFA TOTP e privilegi verificati lato server, senza mescolare il flusso studente.
 
-## Perché non riusare il QR studente
+## Architettura locale (2026-12-06)
 
-- Challenge/Edge attuali legano `student_user_id` e idratazione allievo.
-- Gate frontend+Edge bloccano lo staff sull’approve studente (corretto).
-- Miscelare i due percorsi rischia escalation privilegi o sessione PC con claim sbagliati.
+- Stesse tabelle `device_login_*` con colonna **`audience`** (`student`|`admin`) + `admin_user_id`.
+- Edge **separate** `device-login-admin-{create,approve,exchange,touch,revoke}`.
+- Edge studente gated: rifiutano `audience=admin`.
+- Auth Hook: `audience=admin` → claim `liana_admin_pc` / `liana_admin_pc_session_id` (mai `liana_pc`).
+- Ruoli: solo `school_user_roles.role = school_admin` (nessuna `profiles.role`).
+- MFA: JWT `aal2` + `amr` totp recente (≤5m), verificato in Edge approve — non trust client.
+- Flutter: `AccediDaPcAdminPage` / `CollegaComputerAdminPage`, flag `DeviceLoginAdminQrConfig.enabled=false`.
+- Idle 5m + monouso + pc_secret_hash + pepper invariati nel pattern.
 
-## Flusso dedicato proposto
+## Documenti ops
 
-1. **PC admin**: pagina dedicata (es. `AccediDaPcAdmin`) crea challenge `device_login_admin_challenges` (tabella nuova) con `requested_role=school_admin`, TTL breve, fingerprint browser.
-2. **iPhone admin**: scanner dedicato o voce admin esplicita; **nessuna** entry nel flusso «Collega un computer» allievo.
-3. **Conferma esplicita** su iPhone: mostra ruolo richiesto, fingerprint, timeout; Approve/Deny.
-4. **Exchange admin**: Edge nuovo (`device-login-admin-exchange`) verifica:
-   - JWT iPhone = `school_admin` (o ruolo staff autorizzato) in `school_user_roles`;
-   - challenge non usata / non scaduta;
-   - nessun claim studente;
-   - emette sessione PC con claim positivi distinti (`liana_admin_pc` / `liana_admin_pc_session_id`), **non** `liana_pc` studente.
-5. **Auth Hook**: ramo separato fail-closed per sessioni admin PC; deny se revocata/scaduta/idle.
-6. **Timeout**: idle e absolute dedicati (proposta iniziale: idle 10m, absolute ≤ 8–12h; configurabili, non ereditati in silenzio dal percorso studente).
-7. **Revoca**: da iPhone admin e/o pannello admin; soft `revoked_at` + audit; iPhone personale indipendente.
-8. **Computer condivisi**: una sola sessione admin attiva per workstation; nuova approve revoca la precedente.
-9. **Audit**: eventi `admin_pc_challenge_*`, `admin_pc_session_*` separati dal registro studente.
+- Piano staging: `docs/ops/DEVICE_LOGIN_ADMIN_QR_STAGING_PLAN.md`
+- Rollback: `docs/ops/DEVICE_LOGIN_ADMIN_QR_ROLLBACK.md`
+- Migration draft: `supabase/migrations_draft/20261206_device_login_admin_audience_READY.sql`
 
 ## Controlli anti-escalation
 
-- Staff non-admin non può approve.
-- Studente non può vedere/approvare challenge admin.
-- Claim admin PC non aprono percorsi studente e viceversa.
-- RLS/RPC admin richiedono claim + riga registry attiva (non solo JWT grezzo).
-- Nessun service_role nel client.
-
-## Modifiche backend necessarie (future, con autorizzazione)
-
-- Tabelle challenge/session/audit admin (o namespace colonne tipizzate, preferibile tabelle separate).
-- Edge create/inspect/approve/exchange/revoke/touch admin.
-- Estensione Auth Hook.
-- Policy RLS dedicate.
-- Nessuna migrazione in questa fase.
-
-## Rischi
-
-| Rischio | Mitigazione |
-|--------|-------------|
-| Confusione UI allievo/admin | Flussi e copy separati; gate drawer |
-| Privilege confusion nei claim | Claim distinti + Hook fail-closed |
-| Computer condiviso lasciato aperto | Idle + revoca + sola sessione attiva |
-| Bypass tramite QR studente | Gate staff su approve studente invariato |
-| Deploy prematuro | Gate feature OFF fino a collaudo dedicato |
-
-## Test minimi prima di qualsiasi attivazione
-
-- Approve admin OK solo con ruolo valido.
-- Approve staff non-admin DENY.
-- Studente non può exchange admin.
-- Admin non può approve challenge studente.
-- Revoca admin non tocca iPhone né sessioni studente.
-- Timeout/idle Mac admin.
-- RLS: oggetti admin/studente isolati.
-- Audit completo.
+- Staff non-admin / studente: DENY approve admin.
+- Challenge admin non approvabile dal flusso studente.
+- Claim admin PC non aprono percorsi studente (`liana_pc` assente).
+- Revoca ruolo post-approve: exchange/touch DENY.
+- Nessun service_role nel client; nessun PIN statico.
 
 ## Decisione
 
-**Hold.** Solo progettazione finché il titolare non autorizza un pacchetto staging dedicato.
+**Hold deploy.** Applicazione staging solo con autorizzazione titolare esplicita dopo checklist sicurezza PASS.

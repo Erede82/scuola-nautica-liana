@@ -139,6 +139,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const pcSecretHash = await sha256Hex(`${pepper}:${pcSecret}`);
   const expiresAt = new Date(Date.now() + TTL_MS).toISOString();
 
+  // audience hardcoded student: questo endpoint non crea mai challenge admin.
   const { error } = await admin.from("device_login_challenges").insert({
     id,
     pc_secret_hash: pcSecretHash,
@@ -150,6 +151,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     session_mode: sessionMode,
     kiosk_ttl_minutes: kioskTtlMinutes,
     workstation_session_id: workstationSessionId,
+    audience: "student",
+    admin_user_id: null,
   });
 
   if (error) {

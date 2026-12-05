@@ -93,12 +93,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const { data: row } = await admin
     .from("device_login_pc_sessions")
     .select(
-      "id,student_user_id,session_mode,expires_at,idle_expires_at,revoked_at,last_seen_at,workstation_id,auth_session_id",
+      "id,student_user_id,admin_user_id,audience,session_mode,expires_at,idle_expires_at,revoked_at,last_seen_at,workstation_id,auth_session_id",
     )
     .eq("id", pcSessionId)
     .maybeSingle();
 
-  if (!row || row.student_user_id !== user.id) {
+  const rowAudience = row?.audience ?? "student";
+  if (
+    !row ||
+    row.student_user_id !== user.id ||
+    rowAudience !== "student" ||
+    row.admin_user_id != null
+  ) {
     return json({ ok: false, error: "forbidden" }, 403);
   }
 

@@ -95,6 +95,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .from("device_login_pc_sessions")
       .select("id,session_mode,expires_at,idle_expires_at,revoked_at,created_at")
       .eq("student_user_id", user.id)
+      .or("audience.eq.student,audience.is.null")
+      .is("admin_user_id", null)
       .is("revoked_at", null)
       .order("created_at", { ascending: false })
       .limit(20);
@@ -114,12 +116,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     const { data: row } = await admin
       .from("device_login_pc_sessions")
-      .select("id,expires_at,idle_expires_at,revoked_at,student_user_id")
+      .select(
+        "id,expires_at,idle_expires_at,revoked_at,student_user_id,admin_user_id,audience",
+      )
       .eq("id", pcSessionId)
       .maybeSingle();
     if (!row) return json({ ok: false, error: "not_found" }, 404);
     // Status consultabile dal PC autenticato con quella sessione, o dal titolare.
-    if (row.student_user_id !== user.id) {
+    const aud = row.audience ?? "student";
+    if (
+      row.student_user_id !== user.id ||
+      aud !== "student" ||
+      row.admin_user_id != null
+    ) {
       return json({ ok: false, error: "forbidden" }, 403);
     }
     const now = Date.now();
@@ -144,9 +153,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const { data: before } = await admin
     .from("device_login_pc_sessions")
-    .select("id,auth_session_id,student_user_id")
+    .select("id,auth_session_id,student_user_id,admin_user_id,audience")
     .eq("id", pcSessionId)
     .eq("student_user_id", user.id)
+    .or("audience.eq.student,audience.is.null")
+    .is("admin_user_id", null)
     .is("revoked_at", null)
     .maybeSingle();
 
@@ -159,6 +170,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .update({ revoked_at: new Date().toISOString() })
     .eq("id", pcSessionId)
     .eq("student_user_id", user.id)
+    .or("audience.eq.student,audience.is.null")
+    .is("admin_user_id", null)
     .is("revoked_at", null)
     .select("id")
     .maybeSingle();

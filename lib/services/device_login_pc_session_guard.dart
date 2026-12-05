@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../widgets/device_login/device_login_inactivity_dialog.dart';
 import 'auth_logout_navigation.dart';
+import 'device_login_admin_edge_client.dart';
 import 'device_login_edge_client.dart';
 
 /// Controlli post-login **desktop web**: inattività 4/5, revoca QR, poll.
@@ -44,6 +45,8 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
 
   String? pcSessionId;
   String? sessionMode;
+  /// `student` (default) | `admin` — seleziona Edge touch/revoke.
+  String audience = 'student';
   DateTime? expiresAt;
   Duration inactivityTimeout = defaultInactivity;
   Duration warningBeforeLogout = defaultWarningBefore;
@@ -97,10 +100,12 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
     Duration? inactivityTimeout,
     Duration? warningBeforeLogout,
     VoidCallback? onInactivityWarning,
+    String audience = 'student',
   }) {
     disarm();
     this.pcSessionId = pcSessionId;
     this.sessionMode = sessionMode;
+    this.audience = audience == 'admin' ? 'admin' : 'student';
     this.expiresAt = expiresAt;
     this.inactivityTimeout = inactivityTimeout ?? defaultInactivity;
     this.warningBeforeLogout = warningBeforeLogout ?? defaultWarningBefore;
@@ -183,6 +188,7 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
     _revokePoll = null;
     pcSessionId = null;
     sessionMode = null;
+    audience = 'student';
     expiresAt = null;
     onInactivityWarning = null;
     _warningShown = false;
@@ -235,14 +241,35 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
     return latest;
   }
 
-  /// «Continua a studiare»: touch server se QR; se sessione già negata → logout.
+  Future<bool> _touchPc(String id) {
+    if (audience == 'admin') {
+      return DeviceLoginAdminEdgeClient().touchPcSession(id);
+    }
+    return DeviceLoginEdgeClient().touchPcSession(id);
+  }
+
+  Future<bool> _isPcActive(String id) {
+    if (audience == 'admin') {
+      return DeviceLoginAdminEdgeClient().isPcSessionActive(id);
+    }
+    return DeviceLoginEdgeClient().isPcSessionActive(id);
+  }
+
+  Future<void> _revokePc(String id) {
+    if (audience == 'admin') {
+      return DeviceLoginAdminEdgeClient().revokePcSession(id);
+    }
+    return DeviceLoginEdgeClient().revokePcSession(id);
+  }
+
+  /// «Continua a studiare» / continua lavoro: touch server se QR.
   Future<void> continueStudying() async {
     if (!_armed) return;
     final id = pcSessionId;
     if (id != null && id.isNotEmpty) {
-      final ok = await DeviceLoginEdgeClient().touchPcSession(id);
+      final ok = await _touchPc(id);
       if (!ok) {
-        final active = await DeviceLoginEdgeClient().isPcSessionActive(id);
+        final active = await _isPcActive(id);
         if (!active) {
           await forceLogout(
             'Sessione non più valida. Accedi di nuovo con il QR.',
@@ -269,7 +296,7 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
     }
     _lastServerTouch = DateTime.now();
     try {
-      final ok = await DeviceLoginEdgeClient().touchPcSession(id);
+      final ok = await _touchPc(id);
       if (!ok && force) {
         await _checkRevoke(id);
       }
@@ -373,7 +400,7 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
 
   Future<void> _checkRevoke(String id) async {
     try {
-      final active = await DeviceLoginEdgeClient().isPcSessionActive(id);
+      final active = await _isPcActive(id);
       _pollFailures = 0;
       if (!active) {
         await forceLogout(
@@ -404,7 +431,7 @@ class DeviceLoginPcSessionGuard extends ChangeNotifier
     disarm();
     if (revokeServer && hadPc) {
       try {
-        await DeviceLoginEdgeClient().revokePcSession(id);
+        await _revokePc(id);
       } catch (_) {}
     }
     try {

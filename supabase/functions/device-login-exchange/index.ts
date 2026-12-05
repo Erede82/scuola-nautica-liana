@@ -75,7 +75,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const { data: row, error } = await admin
     .from("device_login_challenges")
     .select(
-      "id,status,expires_at,pc_secret_hash,student_user_id,session_mode,kiosk_ttl_minutes",
+      "id,status,expires_at,pc_secret_hash,student_user_id,admin_user_id,session_mode,kiosk_ttl_minutes,audience",
     )
     .eq("id", challengeId)
     .maybeSingle();
@@ -91,6 +91,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
       challenge_id: challengeId,
     });
     return json({ ok: false, error: "Invalid secret" }, 403);
+  }
+
+  // Gate audience: exchange studente non consuma challenge admin.
+  const audience = row.audience ?? "student";
+  if (audience !== "student" || row.admin_user_id != null) {
+    await admin.from("device_login_audit_events").insert({
+      event_type: "exchange_rejected_admin_audience",
+      challenge_id: challengeId,
+      detail: String(audience),
+    });
+    return json({ ok: false, error: "Not a student challenge" }, 403);
   }
 
   if (row.status === "consumed" || row.status === "cancelled") {
@@ -140,6 +151,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     })
     .eq("id", challengeId)
     .eq("status", "approved")
+    .or("audience.eq.student,audience.is.null")
+    .is("admin_user_id", null)
     .select("id")
     .maybeSingle();
 
@@ -260,7 +273,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .from("device_login_pc_sessions")
     .insert({
       challenge_id: challengeId,
+      audience: "student",
       student_user_id: row.student_user_id,
+      admin_user_id: null,
       session_mode: row.session_mode,
       expires_at: pcSessionExpires,
       idle_expires_at: idleExpiresAt,
