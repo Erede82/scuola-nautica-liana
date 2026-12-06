@@ -6,14 +6,14 @@ import 'package:scuola_nautica_liana/pages/admin_home_page.dart';
 import 'package:scuola_nautica_liana/pages/collega_computer_admin_page.dart';
 import 'package:scuola_nautica_liana/services/staff_access_service.dart';
 
-/// Con flag OFF (default test) le voci admin QR non compaiono.
-/// Verifica che la voce allievi non si chiami più in modo confondibile.
+/// Drawer admin: solo scanner «Collega un computer» (flag ON).
+/// QR gestionale e QR allievi non vivono nel drawer.
 void main() {
   test('flag default OFF nel harness test', () {
     expect(DeviceLoginAdminQrConfig.enabled, isFalse);
   });
 
-  testWidgets('drawer admin: QR allievi sul PC; senza Collega admin se flag OFF', (
+  testWidgets('drawer admin: senza QR allievi/gestionale/sicurezza se flag OFF', (
     tester,
   ) async {
     staffAccessNotifier.value = const StaffAccessSnapshot(
@@ -33,10 +33,10 @@ void main() {
     await tester.tap(find.byTooltip('Apri il menu'));
     await tester.pumpAndSettle();
 
-    expect(find.text('QR allievi sul PC'), findsOneWidget);
-    // Con DEVICE_LOGIN_ADMIN_QR=false le voci admin non sono nel drawer.
+    expect(find.text('QR allievi sul PC'), findsNothing);
     expect(find.text('Mostra QR gestionale sul PC'), findsNothing);
-    // "Collega un computer" admin non deve essere la pagina PC allievi.
+    expect(find.text('Verifica di sicurezza amministratore'), findsNothing);
+    expect(find.text('Collega un computer'), findsNothing);
     expect(find.byType(CollegaComputerAdminPage), findsNothing);
   });
 }

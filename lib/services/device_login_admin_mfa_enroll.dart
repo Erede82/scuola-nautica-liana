@@ -36,6 +36,11 @@ Future<List<Factor>> listUnverifiedTotpFactors() async {
       .toList();
 }
 
+Future<Factor?> firstUnverifiedTotpFactor() async {
+  final list = await listUnverifiedTotpFactors();
+  return list.isEmpty ? null : list.first;
+}
+
 Future<bool> hasVerifiedTotpFactor() async {
   final list = await listVerifiedTotpFactors();
   return list.isNotEmpty;

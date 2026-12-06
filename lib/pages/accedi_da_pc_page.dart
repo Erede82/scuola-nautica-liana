@@ -192,7 +192,7 @@ class _QrCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Inquadra questo codice con l’iPhone',
+            'Inquadra questo codice con il cellulare',
             textAlign: TextAlign.center,
             style: textTheme.titleMedium?.copyWith(
               color: _AccediPalette.ink,
@@ -201,7 +201,7 @@ class _QrCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'L’app sullo smartphone deve essere già autenticata. '
+            'L’app sul cellulare deve essere già autenticata. '
             'Funziona su qualsiasi computer, senza registrazione.',
             textAlign: TextAlign.center,
             style: textTheme.bodyMedium?.copyWith(
@@ -212,7 +212,7 @@ class _QrCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Mostra questo codice sul computer affinché l’allievo lo scansioni. '
-            'Non è lo scanner amministratore e non apre il gestionale.',
+            'Non apre il gestionale amministratore.',
             key: const Key('accedi_da_pc_admin_clarification'),
             textAlign: TextAlign.center,
             style: textTheme.bodySmall?.copyWith(
@@ -244,7 +244,7 @@ class _HowItWorks extends StatelessWidget {
   final TextTheme textTheme;
 
   static const _steps = [
-    'Apri l’app sul telefono.',
+    'Apri l’app sul cellulare.',
     'Seleziona «Collega un computer».',
     'Inquadra il QR.',
     'Conferma l’accesso.',

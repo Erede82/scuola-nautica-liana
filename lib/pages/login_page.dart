@@ -773,8 +773,8 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
-      // QR gestionale: create audience=admin (anon). Approve solo su iPhone
-      // school_admin + MFA. Esposto in login perché il PC non è ancora autenticato.
+      // QR gestionale: create admin (anon). Approve solo da cellulare
+      // school_admin + MFA. Esposto in login perché il computer non è ancora autenticato.
       if (DeviceLoginAdminQrConfig.enabled) ...[
         const SizedBox(height: 4),
         Center(

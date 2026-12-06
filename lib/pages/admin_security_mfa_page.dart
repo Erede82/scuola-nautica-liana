@@ -9,8 +9,8 @@ import '../services/device_login_admin_mfa_enroll.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/branded_app_bar_title.dart';
 
-/// Account → Verifica di sicurezza amministratore (enrollment TOTP separato).
-/// Non approva challenge QR e non abbassa aal2.
+/// Account → Verifica di sicurezza amministratore (enrollment autenticatore).
+/// Non approva challenge QR e non abbassa i requisiti server.
 class AdminSecurityMfaPage extends StatefulWidget {
   const AdminSecurityMfaPage({super.key});
 
@@ -26,6 +26,8 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
   String? _status;
   String? _code;
   DeviceLoginAdminMfaEnrollResult? _enrollment;
+  /// Enrollment già avviato su Auth ma non ancora verificato (senza secret in UI).
+  String? _resumeFactorId;
 
   @override
   void initState() {
@@ -46,7 +48,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
     if (!SupabaseConfig.isConfigured) {
       setState(() {
         _loading = false;
-        _status = 'Supabase non configurato in questa build.';
+        _status = 'Connessione non configurata in questa build.';
       });
       return;
     }
@@ -57,12 +59,33 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
     try {
       final ready = await hasVerifiedTotpFactor();
       if (!mounted) return;
+      if (ready) {
+        setState(() {
+          _totpReady = true;
+          _enrollment = null;
+          _resumeFactorId = null;
+          _loading = false;
+          _status =
+              'Verifica di sicurezza attiva. Puoi collegare un computer.';
+        });
+        return;
+      }
+      final pending = await firstUnverifiedTotpFactor();
+      if (!mounted) return;
       setState(() {
-        _totpReady = ready;
+        _totpReady = false;
         _loading = false;
-        _status = ready
-            ? 'Autenticatore TOTP attivo. Puoi collegare un computer.'
-            : 'Nessun autenticatore TOTP configurato.';
+        if (pending != null) {
+          _resumeFactorId = pending.id;
+          _enrollment = null;
+          _status =
+              'La configurazione è iniziata ma non è ancora confermata. '
+              'Inserisci il codice a 6 cifre dall’app autenticatore, oppure annulla e ricomincia.';
+        } else {
+          _resumeFactorId = null;
+          _status =
+              'Attiva un’app autenticatore per confermare gli accessi al gestionale.';
+        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -78,6 +101,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       _busy = true;
       _status = null;
       _code = null;
+      _resumeFactorId = null;
     });
     try {
       final res = await beginTotpEnrollment();
@@ -86,7 +110,8 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
         _enrollment = res;
         _totpReady = false;
         _status =
-            'Scansiona il QR con l’app autenticatore, oppure inserisci la chiave manuale. Poi conferma il codice a 6 cifre.';
+            'Apri l’app autenticatore sul cellulare, inquadra il QR o inserisci la chiave, '
+            'poi conferma con il codice a 6 cifre.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -106,6 +131,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       if (!mounted) return;
       setState(() {
         _enrollment = null;
+        _resumeFactorId = null;
         _code = null;
         _status = 'Configurazione annullata.';
       });
@@ -120,10 +146,14 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
 
   Future<void> _verifyEnroll() async {
     final enroll = _enrollment;
+    final resumeId = _resumeFactorId;
+    final factorId = enroll?.factorId ?? resumeId;
     final code = _code?.trim() ?? '';
-    if (enroll == null) return;
+    if (factorId == null || factorId.isEmpty) return;
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      setState(() => _status = 'Inserisci il codice TOTP a sei cifre.');
+      setState(() {
+        _status = 'Inserisci il codice a sei cifre dell’app autenticatore.';
+      });
       return;
     }
     setState(() {
@@ -131,17 +161,18 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       _status = null;
     });
     try {
-      await verifyTotpEnrollment(factorId: enroll.factorId, code: code);
+      await verifyTotpEnrollment(factorId: factorId, code: code);
       if (!mounted) return;
       final ready = await hasVerifiedTotpFactor();
       if (!mounted) return;
       setState(() {
         _enrollment = null;
+        _resumeFactorId = null;
         _code = null;
         _totpReady = ready;
         _status = ready
-            ? 'Verifica di sicurezza attivata. Ora puoi usare «Collega un computer».'
-            : 'Verifica inviata, ma il fattore non risulta ancora attivo. Riprova.';
+            ? 'Verifica di sicurezza attivata. Ora puoi collegare un computer.'
+            : 'Conferma inviata, ma la verifica non risulta ancora attiva. Riprova.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -155,6 +186,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final enroll = _enrollment;
+    final showCodeForm = enroll != null || _resumeFactorId != null;
 
     return Scaffold(
       backgroundColor: AppVisual.canvas,
@@ -195,8 +227,8 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Configura un autenticatore TOTP personale prima di collegare un computer. '
-                    'I segreti non vengono salvati nei log dell’app.',
+                    'Serve un’app autenticatore sul cellulare per confermare '
+                    'l’accesso al gestionale dal computer.',
                     textAlign: TextAlign.center,
                     style: textTheme.bodyMedium?.copyWith(height: 1.4),
                   ),
@@ -217,8 +249,10 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                         children: [
                           Text(
                             _totpReady
-                                ? 'Stato: TOTP attivo'
-                                : 'Stato: TOTP non configurato',
+                                ? 'Stato: attiva'
+                                : showCodeForm
+                                    ? 'Stato: in attesa di conferma'
+                                    : 'Stato: da configurare',
                             textAlign: TextAlign.center,
                             style: textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w800,
@@ -238,11 +272,11 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                             ),
                           ],
                           const SizedBox(height: 16),
-                          if (!_totpReady && enroll == null)
+                          if (!_totpReady && !showCodeForm)
                             FilledButton(
                               key: const Key('admin_security_mfa_enroll_start'),
                               onPressed: _busy ? null : _startEnroll,
-                              child: const Text('Configura autenticatore TOTP'),
+                              child: const Text('Configura app autenticatore'),
                             ),
                           if (enroll != null) ...[
                             Center(
@@ -275,6 +309,8 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                                     },
                               child: const Text('Copia chiave'),
                             ),
+                          ],
+                          if (showCodeForm) ...[
                             const SizedBox(height: 8),
                             TextField(
                               key: const Key('admin_security_mfa_totp'),
@@ -284,7 +320,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                                 FilteringTextInputFormatter.digitsOnly,
                               ],
                               decoration: const InputDecoration(
-                                labelText: 'Codice TOTP (6 cifre)',
+                                labelText: 'Codice autenticatore (6 cifre)',
                                 border: OutlineInputBorder(),
                                 counterText: '',
                               ),

@@ -18,11 +18,8 @@ import '../widgets/backoffice/backoffice_new_practice_dialog.dart';
 import '../widgets/branded_app_bar_title.dart';
 import '../widgets/liana_drawer_metrics.dart';
 import '../widgets/staff/staff_access_gate.dart';
-import 'accedi_da_pc_admin_page.dart';
-import 'accedi_da_pc_page.dart';
 import 'account_hub_page.dart';
 import 'admin_inbox_page.dart';
-import 'admin_security_mfa_page.dart';
 import 'collega_computer_admin_page.dart';
 import 'backoffice/accounting_payments_directory_page.dart';
 import 'backoffice/guidance_appointments_directory_page.dart';
@@ -1117,23 +1114,11 @@ class _AdminDrawer extends StatelessWidget {
                     );
                   },
                 ),
-                // QR gestionale admin (feature flag). iPhone → scanner;
-                // PC → pagina che MOSTRA il QR. Non invertire le due azioni.
+                // Scanner admin sul cellulare (feature flag).
+                // QR gestionale da mostrare sul computer: login PC, non drawer.
+                // Verifica sicurezza: Account. QR allievi: flusso allievo, non qui.
                 if (DeviceLoginAdminQrConfig.enabled &&
-                    canUseAdminDeviceLoginFromContext(context)) ...[
-                  _DrawerItem(
-                    icon: Icons.security_rounded,
-                    label: 'Verifica di sicurezza amministratore',
-                    onTap: () {
-                      final nav = Navigator.of(context);
-                      nav.pop();
-                      nav.push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const AdminSecurityMfaPage(),
-                        ),
-                      );
-                    },
-                  ),
+                    canUseAdminDeviceLoginFromContext(context))
                   _DrawerItem(
                     icon: Icons.qr_code_scanner_rounded,
                     label: 'Collega un computer',
@@ -1149,35 +1134,6 @@ class _AdminDrawer extends StatelessWidget {
                       );
                     },
                   ),
-                  _DrawerItem(
-                    icon: Icons.desktop_windows_rounded,
-                    label: 'Mostra QR gestionale sul PC',
-                    onTap: () {
-                      final nav = Navigator.of(context);
-                      nav.pop();
-                      nav.push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const AccediDaPcAdminPage(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-                // QR allievo da mostrare sul display PC scuola (audience=student).
-                // Non è lo scanner admin e non eleva privilegi.
-                _DrawerItem(
-                  icon: Icons.qr_code_2_rounded,
-                  label: 'QR allievi sul PC',
-                  onTap: () {
-                    final nav = Navigator.of(context);
-                    nav.pop();
-                    nav.push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AccediDaPcPage(),
-                      ),
-                    );
-                  },
-                ),
                 if (SchoolWorkstationsAdminPage.featureEnabled)
                   _DrawerItem(
                     icon: Icons.computer_rounded,

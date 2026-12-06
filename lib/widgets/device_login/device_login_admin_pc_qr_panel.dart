@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -204,7 +203,7 @@ class _DeviceLoginAdminPcQrPanelState extends State<DeviceLoginAdminPcQrPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Scansiona con l’iPhone dell’amministratore (MFA TOTP richiesto).',
+          'Attendi la conferma dall’app sul cellulare dell’amministratore.',
           textAlign: TextAlign.center,
           style: textTheme.bodyMedium?.copyWith(height: 1.4),
         ),
@@ -234,6 +233,12 @@ class _DeviceLoginAdminPcQrPanelState extends State<DeviceLoginAdminPcQrPanel> {
             textAlign: TextAlign.center,
             style: textTheme.bodySmall?.copyWith(color: AppVisual.inkMuted),
           ),
+        if (_phase == 'waiting')
+          Text(
+            'Stato: in attesa di conferma',
+            textAlign: TextAlign.center,
+            style: textTheme.bodySmall?.copyWith(color: AppVisual.inkMuted),
+          ),
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(
@@ -250,15 +255,6 @@ class _DeviceLoginAdminPcQrPanelState extends State<DeviceLoginAdminPcQrPanel> {
           onPressed: _phase == 'authenticating' ? null : _start,
           child: const Text('Nuovo QR'),
         ),
-        if (ch != null && _phase == 'waiting') ...[
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: ch.challengeId));
-            },
-            child: const Text('Copia id challenge'),
-          ),
-        ],
       ],
     );
   }

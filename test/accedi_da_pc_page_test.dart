@@ -25,9 +25,10 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Non è lo scanner amministratore'),
+      find.textContaining('Non apre il gestionale amministratore'),
       findsOneWidget,
     );
+    expect(find.textContaining('cellulare'), findsWidgets);
     expect(find.text('Torna all’accesso'), findsWidgets);
     expect(find.byType(DeviceLoginPcQrPanel), findsOneWidget);
 

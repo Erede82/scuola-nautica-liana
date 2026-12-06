@@ -37,8 +37,8 @@ String humanizeAdminInspectError(String? raw) {
   return e.isEmpty ? 'Verifica challenge non riuscita.' : e;
 }
 
-/// iPhone admin: scanner QR gestionale + step-up MFA + approve Edge.
-/// Enrollment TOTP avviene in [AdminSecurityMfaPage], non qui.
+/// Cellulare admin: scanner QR gestionale + step-up MFA + approve Edge.
+/// Enrollment autenticatore avviene in [AdminSecurityMfaPage], non qui.
 class CollegaComputerAdminPage extends StatefulWidget {
   const CollegaComputerAdminPage({
     super.key,
@@ -50,7 +50,7 @@ class CollegaComputerAdminPage extends StatefulWidget {
 
   final DeviceLoginAdminEdgeClient? client;
 
-  /// Se true (voce menu iPhone), apre la fotocamera solo se TOTP è pronto.
+  /// Se true (voce menu), apre la fotocamera solo se la verifica di sicurezza è pronta.
   final bool openScannerOnLaunch;
 
   /// Solo test: simula un QR già letto senza fotocamera.
@@ -124,7 +124,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
       _loadingGate = false;
       if (!_totpReady) {
         _statusMessage =
-            'Configura prima la verifica di sicurezza (TOTP) in Account. '
+            'Completa prima la verifica di sicurezza in Account. '
             'Poi torna qui per scansionare il QR gestionale.';
       }
     });
@@ -180,7 +180,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
         _totpReady = ready;
         _statusMessage = ready
             ? 'Verifica di sicurezza attiva. Puoi scansionare il QR gestionale.'
-            : 'TOTP non ancora attivo. Completa la configurazione e riprova.';
+            : 'Verifica di sicurezza non ancora attiva. Completa la configurazione e riprova.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -192,7 +192,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     if (!_totpReady) {
       setState(() {
         _statusMessage =
-            'TOTP non configurato. Apri la verifica di sicurezza prima di confermare.';
+            'Verifica di sicurezza incompleta. Apri Account e completa la configurazione prima di confermare.';
       });
       return;
     }
@@ -216,7 +216,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     if (!_totpReady) {
       setState(() {
         _statusMessage =
-            'Configura la verifica di sicurezza (TOTP) prima di aprire lo scanner.';
+            'Completa la verifica di sicurezza in Account prima di aprire lo scanner.';
       });
       return;
     }
@@ -270,7 +270,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
           _totpReady = false;
           _inspected = false;
           _statusMessage =
-              'TOTP non configurato. Completa la verifica di sicurezza, '
+              'Verifica di sicurezza incompleta. Completala in Account, '
               'poi scansiona di nuovo il QR (se ancora valido).';
         });
         return;
@@ -323,11 +323,11 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
       if (totp.isEmpty) {
         setState(() {
           _totpReady = false;
-          _statusMessage =
-              'Nessun TOTP attivo. Apri la verifica di sicurezza amministratore.';
-        });
-        return false;
-      }
+            _statusMessage =
+                'Nessuna verifica di sicurezza attiva. Apri Account e completa la configurazione.';
+          });
+          return false;
+        }
       await verifyExistingTotp(factorId: totp.first.id, code: code);
     } catch (e) {
       if (!mounted) return false;
@@ -342,7 +342,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     if (!after.readyForApprove) {
       setState(() {
         _statusMessage =
-            'MFA non sufficiente (${after.reason ?? 'mfa'}). Ripeti il codice.';
+            'Conferma di sicurezza non sufficiente. Inserisci di nuovo il codice dell’autenticatore.';
       });
       return false;
     }
@@ -364,7 +364,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
         if (!_totpReady) {
           setState(() {
             _statusMessage =
-                'TOTP non configurato. Nessuna approvazione senza MFA.';
+                'Verifica di sicurezza incompleta. Nessuna conferma senza autenticatore.';
           });
           return;
         }
@@ -442,8 +442,8 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
                     children: [
                       Text(
                         _totpReady
-                            ? 'Inquadra il QR gestionale sul computer. Conferma solo con MFA TOTP recente.'
-                            : 'Prima di scansionare, attiva la verifica di sicurezza amministratore (TOTP).',
+                            ? 'Inquadra il QR gestionale sul computer. Conferma con il codice dell’autenticatore.'
+                            : 'Prima di scansionare, completa la verifica di sicurezza in Account.',
                         textAlign: TextAlign.center,
                         style: textTheme.bodyMedium?.copyWith(height: 1.4),
                       ),
@@ -465,7 +465,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
                                   await _bootstrap();
                                 },
                           icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Ho già configurato il TOTP'),
+                          label: const Text('Ho già completato la verifica'),
                         ),
                       ] else ...[
                         FilledButton.icon(
@@ -482,8 +482,8 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
                       ],
                       const SizedBox(height: 14),
                       Text(
-                        'Idle PC: 5 minuti. Il flusso allievo resta separato. '
-                        'Se il QR scade durante la MFA, generane uno nuovo sul PC.',
+                        'Sessione computer: 5 minuti di inattività. Il percorso allievo resta separato. '
+                        'Se il QR scade durante la conferma, generane uno nuovo sul computer.',
                         textAlign: TextAlign.center,
                         style: textTheme.bodySmall?.copyWith(
                           color: AppVisual.inkMuted,
@@ -537,7 +537,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
                                     FilteringTextInputFormatter.digitsOnly,
                                   ],
                                   decoration: const InputDecoration(
-                                    labelText: 'Codice MFA TOTP (6 cifre)',
+                                    labelText: 'Codice autenticatore (6 cifre)',
                                     border: OutlineInputBorder(),
                                     counterText: '',
                                   ),
