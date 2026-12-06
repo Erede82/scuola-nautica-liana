@@ -74,13 +74,13 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('390×844: QR per computer presente nel drawer admin', (
+    testWidgets('390×844: QR allievi sul PC presente nel drawer admin', (
       tester,
     ) async {
       await _pumpAdmin(tester, const Size(390, 844));
       await tester.tap(find.byTooltip('Apri il menu'));
       await tester.pumpAndSettle();
-      expect(find.text('QR per computer'), findsOneWidget);
+      expect(find.text('QR allievi sul PC'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

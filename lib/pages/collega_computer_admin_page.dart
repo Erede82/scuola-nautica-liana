@@ -18,9 +18,13 @@ class CollegaComputerAdminPage extends StatefulWidget {
   const CollegaComputerAdminPage({
     super.key,
     this.client,
+    this.openScannerOnLaunch = false,
   });
 
   final DeviceLoginAdminEdgeClient? client;
+
+  /// Se true (voce menu iPhone), apre subito la fotocamera.
+  final bool openScannerOnLaunch;
 
   @override
   State<CollegaComputerAdminPage> createState() =>
@@ -45,10 +49,16 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (!canUseAdminDeviceLoginFromContext(context)) {
         setState(() => _accessDenied = true);
+        return;
+      }
+      if (widget.openScannerOnLaunch &&
+          DeviceLoginAdminQrConfig.enabled &&
+          !_accessDenied) {
+        await _openScanner();
       }
     });
   }
@@ -262,7 +272,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
       backgroundColor: AppVisual.canvas,
       appBar: lianaAppBar(
         context: context,
-        title: 'QR gestionale',
+        title: 'Collega un computer',
       ),
       body: SafeArea(
         child: !DeviceLoginAdminQrConfig.enabled || _accessDenied

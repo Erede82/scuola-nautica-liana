@@ -66,7 +66,7 @@ void main() {
       await tester.tap(find.byTooltip('Apri il menu').last);
       await tester.pumpAndSettle();
       expect(find.text('Home admin'), findsOneWidget);
-      expect(find.text('QR per computer'), findsOneWidget);
+      expect(find.text('QR allievi sul PC'), findsOneWidget);
       await tester.tap(find.text('Home admin'));
       await tester.pumpAndSettle();
       expect(find.text('Pannello amministrativo'), findsWidgets);

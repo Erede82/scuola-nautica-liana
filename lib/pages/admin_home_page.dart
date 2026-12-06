@@ -1116,27 +1116,28 @@ class _AdminDrawer extends StatelessWidget {
                     );
                   },
                 ),
-                // QR su display PC scuola (challenge per allievo). Approve Edge
-                // solo studente: l’admin non eleva privilegi da questa voce.
-                _DrawerItem(
-                  icon: Icons.qr_code_2_rounded,
-                  label: 'QR per computer',
-                  onTap: () {
-                    final nav = Navigator.of(context);
-                    nav.pop();
-                    nav.push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AccediDaPcPage(),
-                      ),
-                    );
-                  },
-                ),
-                // QR gestionale admin (feature flag). Separato dal flusso allievo.
+                // QR gestionale admin (feature flag). iPhone → scanner;
+                // PC → pagina che MOSTRA il QR. Non invertire le due azioni.
                 if (DeviceLoginAdminQrConfig.enabled &&
                     canUseAdminDeviceLoginFromContext(context)) ...[
                   _DrawerItem(
-                    icon: Icons.admin_panel_settings_rounded,
-                    label: 'QR gestionale (PC)',
+                    icon: Icons.qr_code_scanner_rounded,
+                    label: 'Collega un computer',
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CollegaComputerAdminPage(
+                            openScannerOnLaunch: true,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  _DrawerItem(
+                    icon: Icons.desktop_windows_rounded,
+                    label: 'Mostra QR gestionale sul PC',
                     onTap: () {
                       final nav = Navigator.of(context);
                       nav.pop();
@@ -1147,20 +1148,22 @@ class _AdminDrawer extends StatelessWidget {
                       );
                     },
                   ),
-                  _DrawerItem(
-                    icon: Icons.qr_code_scanner_rounded,
-                    label: 'Scansiona QR gestionale',
-                    onTap: () {
-                      final nav = Navigator.of(context);
-                      nav.pop();
-                      nav.push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const CollegaComputerAdminPage(),
-                        ),
-                      );
-                    },
-                  ),
                 ],
+                // QR allievo da mostrare sul display PC scuola (audience=student).
+                // Non è lo scanner admin e non eleva privilegi.
+                _DrawerItem(
+                  icon: Icons.qr_code_2_rounded,
+                  label: 'QR allievi sul PC',
+                  onTap: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    nav.push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AccediDaPcPage(),
+                      ),
+                    );
+                  },
+                ),
                 if (SchoolWorkstationsAdminPage.featureEnabled)
                   _DrawerItem(
                     icon: Icons.computer_rounded,

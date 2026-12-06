@@ -52,7 +52,7 @@ class AccediDaPcPage extends StatelessWidget {
       backgroundColor: _AccediPalette.ivory,
       appBar: lianaAppBar(
         context: context,
-        title: 'QR per computer',
+        title: 'QR allievi sul PC',
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -211,8 +211,8 @@ class _QrCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            'Questo codice è destinato a essere mostrato sul computer. '
-            'Non permette l’accesso amministratore tramite QR.',
+            'Mostra questo codice sul computer affinché l’allievo lo scansioni. '
+            'Non è lo scanner amministratore e non apre il gestionale.',
             key: const Key('accedi_da_pc_admin_clarification'),
             textAlign: TextAlign.center,
             style: textTheme.bodySmall?.copyWith(

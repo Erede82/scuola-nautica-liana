@@ -17,7 +17,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('QR per computer'), findsWidgets);
+    expect(find.text('QR allievi sul PC'), findsWidgets);
     expect(find.text('Come funziona'), findsOneWidget);
     expect(find.textContaining('Collega un computer'), findsWidgets);
     expect(
@@ -25,7 +25,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Non permette l’accesso amministratore tramite QR'),
+      find.textContaining('Non è lo scanner amministratore'),
       findsOneWidget,
     );
     expect(find.text('Torna all’accesso'), findsWidgets);
