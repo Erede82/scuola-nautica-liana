@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../config/device_login_admin_qr_config.dart';
 import '../constants/app_branding.dart';
 import '../models/app_auth_summary.dart';
 import '../repositories/student_auth_registry.dart';
@@ -12,6 +13,7 @@ import '../theme/app_visual_tokens.dart';
 import '../utils/admin_access_utils.dart';
 import '../utils/ios_edge_catcher.dart';
 import '../widgets/branded_app_bar_title.dart';
+import 'accedi_da_pc_admin_page.dart';
 import 'accedi_da_pc_page.dart' show showAccediDaPcBottomSheet;
 import 'forgot_password_page.dart';
 import 'student_registration_page.dart';
@@ -752,6 +754,7 @@ class _LoginPageState extends State<LoginPage> {
         child: const Text('Crea account'),
       ),
       const SizedBox(height: 10),
+      // QR allievo: create audience=student. Non aprire il gestionale.
       Center(
         child: TextButton.icon(
           key: const Key('login_qr_code'),
@@ -762,7 +765,7 @@ class _LoginPageState extends State<LoginPage> {
             size: 22,
           ),
           label: Text(
-            'Mostra QR per questo computer',
+            'Mostra QR allievi sul PC',
             style: textTheme.labelLarge?.copyWith(
               color: _primaryColor,
               fontWeight: FontWeight.w700,
@@ -770,6 +773,38 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
+      // QR gestionale: create audience=admin (anon). Approve solo su iPhone
+      // school_admin + MFA. Esposto in login perché il PC non è ancora autenticato.
+      if (DeviceLoginAdminQrConfig.enabled) ...[
+        const SizedBox(height: 4),
+        Center(
+          child: TextButton.icon(
+            key: const Key('login_admin_qr_code'),
+            onPressed: _loading
+                ? null
+                : () {
+                    Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AccediDaPcAdminPage(),
+                      ),
+                    );
+                  },
+            icon: Icon(
+              Icons.desktop_windows_rounded,
+              color: _primaryColor.withValues(alpha: 0.9),
+              size: 22,
+            ),
+            label: Text(
+              'Mostra QR gestionale sul PC',
+              style: textTheme.labelLarge?.copyWith(
+                color: _primaryColor,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+      ],
     ];
   }
 

@@ -13,18 +13,40 @@ import '../theme/app_visual_tokens.dart';
 import '../widgets/branded_app_bar_title.dart';
 import 'device_login_qr_scanner_page.dart';
 
+/// Messaggi Edge: non aggirano i gate; solo guida operativa.
+@visibleForTesting
+String humanizeAdminInspectError(String? raw) {
+  final e = (raw ?? '').trim();
+  if (e.contains('Challenge non amministrativa')) {
+    return 'QR non gestionale (audience studente o non admin). '
+        'Sul PC apri «Mostra QR gestionale sul PC», non il QR allievi.';
+  }
+  if (e == 'expired' || e.contains('Challenge expired')) {
+    return 'QR gestionale scaduto. Genera un nuovo QR sul PC.';
+  }
+  if (e.contains('MFA TOTP')) {
+    return e;
+  }
+  return e.isEmpty ? 'Verifica challenge non riuscita.' : e;
+}
+
 /// iPhone admin: scanner QR gestionale + MFA TOTP (enroll/verify) + approve Edge.
 class CollegaComputerAdminPage extends StatefulWidget {
   const CollegaComputerAdminPage({
     super.key,
     this.client,
     this.openScannerOnLaunch = false,
+    @visibleForTesting this.debugInitialChallengeId,
   });
 
   final DeviceLoginAdminEdgeClient? client;
 
   /// Se true (voce menu iPhone), apre subito la fotocamera.
   final bool openScannerOnLaunch;
+
+  /// Solo test: simula un QR già letto senza fotocamera.
+  @visibleForTesting
+  final String? debugInitialChallengeId;
 
   @override
   State<CollegaComputerAdminPage> createState() =>
@@ -53,6 +75,14 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
       if (!mounted) return;
       if (!canUseAdminDeviceLoginFromContext(context)) {
         setState(() => _accessDenied = true);
+        return;
+      }
+      final seed = widget.debugInitialChallengeId;
+      if (seed != null &&
+          seed.isNotEmpty &&
+          DeviceLoginAdminQrConfig.enabled &&
+          !_accessDenied) {
+        await _applyRawCode(seed);
         return;
       }
       if (widget.openScannerOnLaunch &&
@@ -114,7 +144,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
       if (preview.error != null) {
         setState(() {
           _inspected = false;
-          _statusMessage = preview.error;
+          _statusMessage = humanizeAdminInspectError(preview.error);
         });
         return;
       }

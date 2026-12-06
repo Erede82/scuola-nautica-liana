@@ -30,12 +30,28 @@ class AccediDaPcAdminPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: _ivory,
-      appBar: lianaAppBar(context: context, title: 'QR gestionale'),
+      appBar: lianaAppBar(context: context, title: 'QR gestionale sul PC'),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-          child: DeviceLoginAdminPcQrPanel(
-            onAuthenticated: () => navigateAdminPcAfterLogin(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Questo QR è solo per il gestionale (audience admin). '
+                'Scansionarlo con «Collega un computer» sull’iPhone admin + MFA. '
+                'Non usare il QR allievi della schermata login.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                    ),
+              ),
+              const SizedBox(height: 16),
+              DeviceLoginAdminPcQrPanel(
+                onAuthenticated: () => navigateAdminPcAfterLogin(context),
+              ),
+            ],
           ),
         ),
       ),
