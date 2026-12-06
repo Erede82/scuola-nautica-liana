@@ -22,6 +22,7 @@ import 'accedi_da_pc_admin_page.dart';
 import 'accedi_da_pc_page.dart';
 import 'account_hub_page.dart';
 import 'admin_inbox_page.dart';
+import 'admin_security_mfa_page.dart';
 import 'collega_computer_admin_page.dart';
 import 'backoffice/accounting_payments_directory_page.dart';
 import 'backoffice/guidance_appointments_directory_page.dart';
@@ -1120,6 +1121,19 @@ class _AdminDrawer extends StatelessWidget {
                 // PC → pagina che MOSTRA il QR. Non invertire le due azioni.
                 if (DeviceLoginAdminQrConfig.enabled &&
                     canUseAdminDeviceLoginFromContext(context)) ...[
+                  _DrawerItem(
+                    icon: Icons.security_rounded,
+                    label: 'Verifica di sicurezza amministratore',
+                    onTap: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AdminSecurityMfaPage(),
+                        ),
+                      );
+                    },
+                  ),
                   _DrawerItem(
                     icon: Icons.qr_code_scanner_rounded,
                     label: 'Collega un computer',

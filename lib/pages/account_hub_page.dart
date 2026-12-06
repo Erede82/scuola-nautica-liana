@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../config/device_login_admin_qr_config.dart';
 import '../constants/app_branding.dart';
 import '../domain/staff/staff_school_role.dart';
 import '../models/app_auth_summary.dart';
 import '../services/auth_identity.dart';
 import '../services/demo_student_enrollment.dart';
+import '../services/device_login_admin_access.dart';
 import '../services/staff_access_service.dart';
 import '../widgets/branded_app_bar_title.dart';
 import '../widgets/account_option_tile.dart';
@@ -13,6 +15,7 @@ import 'account_change_password_page.dart';
 import 'account_contacts_page.dart';
 import 'account_profile_page.dart';
 import '../services/device_login_student_access.dart';
+import 'admin_security_mfa_page.dart';
 import 'collega_computer_page.dart';
 import 'extra_my_purchases_page.dart';
 import 'login_page.dart';
@@ -132,6 +135,24 @@ class AccountHubPage extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (DeviceLoginAdminQrConfig.enabled &&
+                        canUseAdminDeviceLogin(
+                          staffSnap: staffAccessNotifier.value,
+                        )) ...[
+                      const _TileDivider(),
+                      AccountOptionTile(
+                        key: const Key('account_admin_security_mfa_tile'),
+                        icon: Icons.security_rounded,
+                        title: 'Verifica di sicurezza amministratore',
+                        subtitle: 'Configura autenticatore TOTP per il gestionale',
+                        onTap: () => Navigator.push<void>(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AdminSecurityMfaPage(),
+                          ),
+                        ),
+                      ),
+                    ],
                     if (!isGuest &&
                         studentSession.value?.studentId != null) ...[
                       if (canUseStudentDeviceLoginFromSummary(summary)) ...[

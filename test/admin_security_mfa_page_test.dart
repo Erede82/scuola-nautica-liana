@@ -1,0 +1,43 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:scuola_nautica_liana/config/device_login_admin_qr_config.dart';
+import 'package:scuola_nautica_liana/domain/staff/staff_school_role.dart';
+import 'package:scuola_nautica_liana/pages/admin_security_mfa_page.dart';
+import 'package:scuola_nautica_liana/services/device_login_admin_mfa_enroll.dart';
+import 'package:scuola_nautica_liana/services/staff_access_service.dart';
+
+void main() {
+  test('humanize MFA: codice invalido senza secret', () {
+    final msg = humanizeAdminMfaAuthError(Exception('Invalid TOTP code'));
+    expect(msg.toLowerCase(), contains('codice'));
+    expect(msg.toLowerCase(), isNot(contains('secret')));
+  });
+
+  test('humanize MFA: rete', () {
+    expect(
+      humanizeAdminMfaAuthError(Exception('SocketException: network')),
+      contains('rete'),
+    );
+  });
+
+  testWidgets('pagina MFA: accesso negato se flag OFF o non admin', (
+    tester,
+  ) async {
+    staffAccessNotifier.value = const StaffAccessSnapshot(
+      isLoading: false,
+      hasAuthSession: true,
+      staffRole: StaffSchoolRole.staff,
+    );
+    addTearDown(() {
+      staffAccessNotifier.value = StaffAccessSnapshot.initial();
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: AdminSecurityMfaPage()));
+    await tester.pumpAndSettle();
+
+    // Con flag default OFF o ruolo non admin: messaggio di blocco.
+    expect(find.byType(AdminSecurityMfaPage), findsOneWidget);
+    expect(DeviceLoginAdminQrConfig.enabled, isFalse);
+    expect(find.textContaining('non attiva'), findsOneWidget);
+  });
+}

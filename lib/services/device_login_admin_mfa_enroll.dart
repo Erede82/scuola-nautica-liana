@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Enrollment / step-up MFA TOTP per QR gestionale (client).
 /// L’autorizzazione finale resta sull’Edge approve (aal2 + amr totp).
+/// Non loggare secret/URI/codici.
 class DeviceLoginAdminMfaEnrollResult {
   const DeviceLoginAdminMfaEnrollResult({
     required this.factorId,
@@ -14,6 +15,13 @@ class DeviceLoginAdminMfaEnrollResult {
   final String secret;
   final String? qrCode;
   final String? uri;
+
+  /// Payload sicuro per QrImageView (mai SVG grezzo se non è URI).
+  String get qrPayload {
+    final u = uri?.trim();
+    if (u != null && u.isNotEmpty) return u;
+    return secret;
+  }
 }
 
 Future<List<Factor>> listVerifiedTotpFactors() async {
@@ -21,15 +29,65 @@ Future<List<Factor>> listVerifiedTotpFactors() async {
   return factors.totp.where((f) => f.status == FactorStatus.verified).toList();
 }
 
+Future<List<Factor>> listUnverifiedTotpFactors() async {
+  final factors = await Supabase.instance.client.auth.mfa.listFactors();
+  return factors.totp
+      .where((f) => f.status == FactorStatus.unverified)
+      .toList();
+}
+
 Future<bool> hasVerifiedTotpFactor() async {
   final list = await listVerifiedTotpFactors();
   return list.isNotEmpty;
 }
 
+/// Messaggio UI da errori Auth MFA (senza secret/codici).
+String humanizeAdminMfaAuthError(Object error) {
+  final raw = error.toString();
+  final lower = raw.toLowerCase();
+  if (lower.contains('invalid') && lower.contains('code')) {
+    return 'Codice TOTP non valido. Riprova con il codice attuale.';
+  }
+  if (lower.contains('expired') || lower.contains('timeout')) {
+    return 'Sessione MFA scaduta. Ripeti la verifica.';
+  }
+  if (lower.contains('network') ||
+      lower.contains('socket') ||
+      lower.contains('failed host lookup') ||
+      lower.contains('connection')) {
+    return 'Errore di rete durante la verifica MFA. Riprova.';
+  }
+  if (lower.contains('already') && lower.contains('enroll')) {
+    return 'Configurazione MFA già in corso. Annulla e riprova.';
+  }
+  if (lower.contains('enrollment_missing_secret')) {
+    return 'Impossibile avviare la configurazione MFA. Riprova.';
+  }
+  // Evita di mostrare payload grezzi Auth.
+  return 'Operazione MFA non riuscita. Riprova.';
+}
+
+/// Rimuove fattori TOTP non verificati (enrollment interrotto).
+Future<int> cancelPendingTotpEnrollment() async {
+  final pending = await listUnverifiedTotpFactors();
+  var n = 0;
+  for (final f in pending) {
+    try {
+      await Supabase.instance.client.auth.mfa.unenroll(f.id);
+      n++;
+    } catch (_) {
+      // Continua: non lasciare l’UI bloccata su un fattore orfano.
+    }
+  }
+  return n;
+}
+
 /// Avvia enrollment TOTP (richiede sessione autenticata; tipicamente aal1).
+/// Pulisce prima eventuali enrollment incompleti per evitare crash/stalli iOS.
 Future<DeviceLoginAdminMfaEnrollResult> beginTotpEnrollment({
   String friendlyName = 'Liana gestionale',
 }) async {
+  await cancelPendingTotpEnrollment();
   final res = await Supabase.instance.client.auth.mfa.enroll(
     factorType: FactorType.totp,
     friendlyName: friendlyName,
@@ -62,7 +120,7 @@ Future<AuthMFAVerifyResponse> verifyTotpEnrollment({
   );
 }
 
-/// Step-up su fattore già verificati.
+/// Step-up su fattori già verificati.
 Future<AuthMFAVerifyResponse> verifyExistingTotp({
   required String factorId,
   required String code,
