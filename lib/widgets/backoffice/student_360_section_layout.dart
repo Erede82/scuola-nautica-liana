@@ -196,6 +196,7 @@ Widget student360KvRow(
   TextTheme textTheme, {
   double labelWidth = 160,
   double bottomPadding = 12,
+  Key? valueKey,
 }) {
   const textColor = AppVisual.ink;
   return Padding(
@@ -216,6 +217,7 @@ Widget student360KvRow(
         Expanded(
           child: SelectableText(
             v,
+            key: valueKey,
             style: textTheme.bodyMedium?.copyWith(
               color: textColor,
               fontWeight: FontWeight.w600,

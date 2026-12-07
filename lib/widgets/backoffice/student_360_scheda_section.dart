@@ -15,6 +15,7 @@ import 'edit_student_phone_dialog.dart';
 import 'rectify_practice_registry_dialog.dart';
 import 'student_360_activity_log_section.dart';
 import 'student_360_photo_signature_section.dart';
+import 'student_360_qr_access_section.dart';
 import 'student_360_section_layout.dart';
 import 'student_onboarding_section.dart';
 import 'student_record_dialogs.dart';
@@ -771,6 +772,12 @@ class Student360SchedaSection extends StatelessWidget {
               schedaAllievo,
               const SizedBox(height: 12),
               iscrizionePratica,
+              const SizedBox(height: 12),
+              Student360QrAccessSection(
+                view: view,
+                repository: repository,
+                onRefreshDetail: onRefreshDetail,
+              ),
               const SizedBox(height: 12),
               Student360ActivityLogSection(view: view),
             ],
