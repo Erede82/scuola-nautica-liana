@@ -8,8 +8,11 @@ import '../services/device_login_admin_access.dart';
 import '../services/device_login_admin_edge_client.dart';
 import '../services/device_login_admin_mfa.dart';
 import '../services/device_login_admin_mfa_enroll.dart';
+import '../services/device_login_admin_qr_context.dart';
+import '../services/device_login_pc_session_guard.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/branded_app_bar_title.dart';
+import 'accedi_da_pc_admin_page.dart';
 import 'admin_security_mfa_page.dart';
 import 'device_login_qr_scanner_page.dart';
 
@@ -81,6 +84,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
   bool _accessDenied = false;
   bool _totpReady = false;
   bool _mfaNeeded = false;
+  bool _offerScanner = true;
 
   @override
   void initState() {
@@ -102,6 +106,9 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
       return;
     }
 
+    final offerScanner = canOfferAdminQrScanner();
+    if (!mounted) return;
+
     var ready = widget.debugTotpReady;
     if (ready == null) {
       try {
@@ -113,6 +120,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
         setState(() {
           _loadingGate = false;
           _totpReady = false;
+          _offerScanner = offerScanner;
           _statusMessage = humanizeAdminMfaAuthError(e);
         });
         return;
@@ -121,8 +129,14 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     if (!mounted) return;
     setState(() {
       _totpReady = ready!;
+      _offerScanner = offerScanner;
       _loadingGate = false;
-      if (!_totpReady) {
+      if (!_offerScanner) {
+        _statusMessage =
+            'Su questo computer non si apre lo scanner. '
+            'Mostra il QR gestionale qui (se non sei autenticato) '
+            'oppure usa il cellulare per scansionare.';
+      } else if (!_totpReady) {
         _statusMessage =
             'Completa prima la verifica di sicurezza in Account. '
             'Poi torna qui per scansionare il QR gestionale.';
@@ -130,12 +144,38 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     });
 
     final seed = widget.debugInitialChallengeId;
-    if (seed != null && seed.isNotEmpty && _totpReady) {
+    if (seed != null && seed.isNotEmpty && _totpReady && _offerScanner) {
       await _applyRawCode(seed);
       return;
     }
-    if (widget.openScannerOnLaunch && _totpReady) {
+    if (widget.openScannerOnLaunch && _totpReady && _offerScanner) {
       await _openScanner();
+    }
+  }
+
+  Future<void> _lockThisPcSession() async {
+    final guard = DeviceLoginPcSessionGuard.instance;
+    if (!canOfferAdminPcSessionLock()) {
+      setState(() {
+        _statusMessage =
+            'Nessuna sessione PC gestionale attiva da revocare su questo dispositivo.';
+      });
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await guard.forceLogout(
+        'Computer disconnesso. Per rientrare serve un nuovo QR e MFA.',
+        revokeServer: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusMessage =
+            'Revoca non riuscita. Riprova o attendi la scadenza della sessione.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -213,6 +253,14 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
   }
 
   Future<void> _openScanner() async {
+    if (!canOfferAdminQrScanner()) {
+      setState(() {
+        _offerScanner = false;
+        _statusMessage =
+            'Scanner non disponibile su computer. Usa il cellulare amministratore.';
+      });
+      return;
+    }
     if (!_totpReady) {
       setState(() {
         _statusMessage =
@@ -441,14 +489,43 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
                     ),
                     children: [
                       Text(
-                        _totpReady
-                            ? 'Inquadra il QR gestionale sul computer. Conferma con il codice dell’autenticatore.'
-                            : 'Prima di scansionare, completa la verifica di sicurezza in Account.',
+                        !_offerScanner
+                            ? 'Questa schermata sul computer non apre la fotocamera. '
+                                'Per collegare un altro PC usa il cellulare; '
+                                'per mostrare il QR usa «Mostra QR gestionale sul PC» dalla login.'
+                            : _totpReady
+                                ? 'Inquadra il QR gestionale sul computer. Conferma con il codice dell’autenticatore.'
+                                : 'Prima di scansionare, completa la verifica di sicurezza in Account.',
                         textAlign: TextAlign.center,
                         style: textTheme.bodyMedium?.copyWith(height: 1.4),
                       ),
                       const SizedBox(height: 22),
-                      if (!_totpReady) ...[
+                      if (!_offerScanner) ...[
+                        OutlinedButton.icon(
+                          key: const Key('admin_collega_open_pc_qr'),
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const AccediDaPcAdminPage(),
+                                    ),
+                                  );
+                                },
+                          icon: const Icon(Icons.qr_code_2_rounded),
+                          label: const Text('Mostra QR gestionale sul PC'),
+                        ),
+                        if (canOfferAdminPcSessionLock()) ...[
+                          const SizedBox(height: 10),
+                          FilledButton.icon(
+                            key: const Key('admin_collega_lock_pc'),
+                            onPressed: _busy ? null : _lockThisPcSession,
+                            icon: const Icon(Icons.link_off_rounded),
+                            label: const Text('Disconnetti questo computer'),
+                          ),
+                        ],
+                      ] else if (!_totpReady) ...[
                         FilledButton.icon(
                           key: const Key('admin_collega_open_security_mfa'),
                           onPressed: _busy ? null : _openSecurityMfa,

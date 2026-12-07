@@ -68,6 +68,23 @@ String humanizeAdminMfaAuthError(Object error) {
   if (lower.contains('enrollment_missing_secret')) {
     return 'Impossibile avviare la configurazione MFA. Riprova.';
   }
+  if (lower.contains('factor') &&
+      (lower.contains('exists') ||
+          lower.contains('already') ||
+          lower.contains('unique') ||
+          lower.contains('duplicate'))) {
+    return 'Esiste già una configurazione MFA in corso. '
+        'Usa «Annulla configurazione» oppure conferma il codice, poi riprova.';
+  }
+  if (lower.contains('aal') ||
+      lower.contains('insufficient') ||
+      lower.contains('mfa challenge')) {
+    return 'Serve una sessione valida per completare la verifica. '
+        'Esci e rientra nell’account, poi riprova.';
+  }
+  if (lower.contains('session') && lower.contains('expired')) {
+    return 'Sessione scaduta. Accedi di nuovo e ripeti la verifica MFA.';
+  }
   // Evita di mostrare payload grezzi Auth.
   return 'Operazione MFA non riuscita. Riprova.';
 }

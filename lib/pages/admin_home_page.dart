@@ -11,6 +11,7 @@ import '../services/auth_identity.dart';
 import '../services/auth_logout_navigation.dart';
 import '../services/demo_student_enrollment.dart';
 import '../services/device_login_admin_access.dart';
+import '../services/device_login_admin_qr_context.dart';
 import '../services/staff_access_service.dart';
 import '../utils/admin_access_utils.dart';
 import '../widgets/admin_inbox_bell_action.dart';
@@ -1125,10 +1126,12 @@ class _AdminDrawer extends StatelessWidget {
                     onTap: () {
                       final nav = Navigator.of(context);
                       nav.pop();
+                      // Scanner solo su cellulare; su PC non aprire la fotocamera.
+                      final openScanner = canOfferAdminQrScanner();
                       nav.push<void>(
                         MaterialPageRoute<void>(
-                          builder: (_) => const CollegaComputerAdminPage(
-                            openScannerOnLaunch: true,
+                          builder: (_) => CollegaComputerAdminPage(
+                            openScannerOnLaunch: openScanner,
                           ),
                         ),
                       );

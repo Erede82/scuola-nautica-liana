@@ -89,25 +89,35 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       });
     } catch (e) {
       if (!mounted) return;
+      // Non lasciare «da configurare» se esiste ancora un enrollment pending.
+      String? pendingId;
+      try {
+        pendingId = (await firstUnverifiedTotpFactor())?.id;
+      } catch (_) {}
+      if (!mounted) return;
       setState(() {
         _loading = false;
+        _totpReady = false;
+        _resumeFactorId = pendingId;
         _status = humanizeAdminMfaAuthError(e);
       });
     }
   }
 
   Future<void> _startEnroll() async {
+    final previousResume = _resumeFactorId;
     setState(() {
       _busy = true;
       _status = null;
       _code = null;
-      _resumeFactorId = null;
+      // Non azzerare il resume finché enroll non riesce (altrimenti «da configurare»).
     });
     try {
       final res = await beginTotpEnrollment();
       if (!mounted) return;
       setState(() {
         _enrollment = res;
+        _resumeFactorId = null;
         _totpReady = false;
         _status =
             'Apri l’app autenticatore sul cellulare, inquadra il QR o inserisci la chiave, '
@@ -115,7 +125,17 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = humanizeAdminMfaAuthError(e));
+      String? pendingId = previousResume;
+      try {
+        pendingId = (await firstUnverifiedTotpFactor())?.id ?? previousResume;
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _enrollment = null;
+        _resumeFactorId = pendingId;
+        _totpReady = false;
+        _status = humanizeAdminMfaAuthError(e);
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }

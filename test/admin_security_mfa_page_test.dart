@@ -20,6 +20,21 @@ void main() {
     );
   });
 
+  test('humanize MFA: factor già presente senza secret', () {
+    final msg = humanizeAdminMfaAuthError(
+      Exception('factor already exists / duplicate'),
+    );
+    expect(msg.toLowerCase(), contains('già'));
+    expect(msg.toLowerCase(), isNot(contains('secret')));
+  });
+
+  test('humanize MFA: sessione/challenge scaduta', () {
+    expect(
+      humanizeAdminMfaAuthError(Exception('session expired')),
+      contains('Sessione MFA scaduta'),
+    );
+  });
+
   testWidgets('pagina MFA: accesso negato se flag OFF o non admin', (
     tester,
   ) async {
