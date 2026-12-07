@@ -11,7 +11,12 @@ typedef BackofficeDetailRefresh =
 /// Le mutazioni passano da questo contratto; il mock aggiorna [BackofficeDemoStore].
 abstract class BackofficeRepository {
   /// Anagrafiche ordinate come restituite dal backend (il mock non garantisce sort).
-  Future<List<StudentProfile>> listStudentProfiles();
+  ///
+  /// [accountFilter] è applicato **nella query** (o equivalente mock), così
+  /// paginazione futura e UI restano coerenti. Default: soli ordinari.
+  Future<List<StudentProfile>> listStudentProfiles({
+    StudentListAccountFilter accountFilter = StudentListAccountFilter.ordinary,
+  });
 
   /// Crea un nuovo allievo da backoffice **senza** account Auth né sessione studente.
   ///

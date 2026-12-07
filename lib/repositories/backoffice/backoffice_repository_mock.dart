@@ -14,8 +14,12 @@ class BackofficeRepositoryMock implements BackofficeRepository {
   final BackofficeDemoStore _store;
 
   @override
-  Future<List<StudentProfile>> listStudentProfiles() async {
-    return List<StudentProfile>.from(_store.profilesForList);
+  Future<List<StudentProfile>> listStudentProfiles({
+    StudentListAccountFilter accountFilter = StudentListAccountFilter.ordinary,
+  }) async {
+    return _store.profilesForList
+        .where((p) => accountFilter.matches(isTestAccount: p.isTestAccount))
+        .toList(growable: false);
   }
 
   @override

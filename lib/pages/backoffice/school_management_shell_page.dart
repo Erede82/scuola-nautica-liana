@@ -47,6 +47,7 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
 
   EnrollmentCoursePath? _pathFilter;
   StudentRegistrationStatus? _statusFilter;
+  StudentListAccountFilter _accountFilter = StudentListAccountFilter.ordinary;
 
   static const double _listPaneWidth = 300;
 
@@ -158,7 +159,9 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
       _listError = null;
     });
     try {
-      final list = await backofficeRepository.listStudentProfiles();
+      final list = await backofficeRepository.listStudentProfiles(
+        accountFilter: _accountFilter,
+      );
       if (!mounted || gen != _profilesLoadGen) return;
 
       final pending = _pendingSelectAfterListLoad;
@@ -302,9 +305,11 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
     final q = _searchCtrl.text.trim();
     return all
         .where((p) {
-          // Account di collaudo/test esclusi dall’elenco ordinario.
-          // Restano raggiungibili dalla Scheda 360 se già aperti e dal flag TEST.
-          if (p.isTestAccount) return false;
+          // Account filter già applicato in [listStudentProfiles]; ridondanza
+          // difensiva se lo stato locale e la query divergono.
+          if (!_accountFilter.matches(isTestAccount: p.isTestAccount)) {
+            return false;
+          }
           if (_pathFilter != null && p.enrolledCoursePath != _pathFilter) {
             return false;
           }
@@ -347,6 +352,23 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
   }
 
   Widget _buildFilters({required bool compact}) {
+    final accountDropdown = _filterDropdown<StudentListAccountFilter>(
+      label: 'Account',
+      value: _accountFilter,
+      items: [
+        for (final f in StudentListAccountFilter.values)
+          DropdownMenuItem(
+            key: ValueKey('allievi-account-filter-${f.name}'),
+            value: f,
+            child: Text(f.labelIt),
+          ),
+      ],
+      onChanged: (v) {
+        if (v == null || v == _accountFilter) return;
+        setState(() => _accountFilter = v);
+        _loadProfiles();
+      },
+    );
     final pathDropdown = _filterDropdown<EnrollmentCoursePath?>(
       label: 'Percorso',
       value: _pathFilter,
@@ -386,15 +408,29 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: [pathDropdown, const SizedBox(height: 6), statusDropdown],
+        children: [
+          accountDropdown,
+          const SizedBox(height: 6),
+          pathDropdown,
+          const SizedBox(height: 6),
+          statusDropdown,
+        ],
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(child: pathDropdown),
-        const SizedBox(width: 6),
-        Expanded(child: statusDropdown),
+        accountDropdown,
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: pathDropdown),
+            const SizedBox(width: 6),
+            Expanded(child: statusDropdown),
+          ],
+        ),
       ],
     );
   }

@@ -90,14 +90,19 @@ class _CountingRepo extends BackofficeRepositoryMock {
 
 class _EmptyProfilesRepo extends BackofficeRepositoryMock {
   @override
-  Future<List<StudentProfile>> listStudentProfiles() async => [];
+  Future<List<StudentProfile>> listStudentProfiles({
+    StudentListAccountFilter accountFilter = StudentListAccountFilter.ordinary,
+  }) async =>
+      [];
 }
 
 class _DelayedListRepo extends BackofficeRepositoryMock {
   @override
-  Future<List<StudentProfile>> listStudentProfiles() async {
+  Future<List<StudentProfile>> listStudentProfiles({
+    StudentListAccountFilter accountFilter = StudentListAccountFilter.ordinary,
+  }) async {
     await Future<void>.delayed(const Duration(milliseconds: 80));
-    return super.listStudentProfiles();
+    return super.listStudentProfiles(accountFilter: accountFilter);
   }
 }
 

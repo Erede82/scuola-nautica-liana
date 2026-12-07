@@ -23,6 +23,7 @@ export 'practice_registry_admin.dart';
 export 'practice_service_template.dart';
 export 'staff_internal_note.dart';
 export 'student_admin_aggregate.dart';
+export 'student_list_account_filter.dart';
 export 'student_profile.dart';
 export 'student_app_access_credentials.dart';
 export 'student_study_progress.dart';

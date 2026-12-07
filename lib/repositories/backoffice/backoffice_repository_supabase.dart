@@ -174,21 +174,34 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
   }
 
   @override
-  Future<List<StudentProfile>> listStudentProfiles() async {
-    final res = await _client
+  Future<List<StudentProfile>> listStudentProfiles({
+    StudentListAccountFilter accountFilter = StudentListAccountFilter.ordinary,
+  }) async {
+    var query = _client
         .from('students')
-        .select('*, practice_dossiers(practice_type)')
-        .order('last_name', ascending: true);
+        .select('*, practice_dossiers(practice_type)');
+    switch (accountFilter) {
+      case StudentListAccountFilter.ordinary:
+        query = query.eq('is_test_account', false);
+      case StudentListAccountFilter.test:
+        query = query.eq('is_test_account', true);
+      case StudentListAccountFilter.all:
+        break;
+    }
+    final res = await query.order('last_name', ascending: true);
 
     final list = res as List<dynamic>;
     final out = <StudentProfile>[];
     for (final e in list) {
       try {
-        out.add(
-          mapStudentRowToProfile(
-            StudentRow.fromJson(Map<String, dynamic>.from(e as Map)),
-          ),
+        final profile = mapStudentRowToProfile(
+          StudentRow.fromJson(Map<String, dynamic>.from(e as Map)),
         );
+        // Difesa: allinea eventuale drift client/server sul filtro account.
+        if (!accountFilter.matches(isTestAccount: profile.isTestAccount)) {
+          continue;
+        }
+        out.add(profile);
       } catch (err, st) {
         debugPrint(
           'listStudentProfiles: saltata riga non mappabile: $err\n$st',
