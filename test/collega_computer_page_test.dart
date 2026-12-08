@@ -17,9 +17,10 @@ void main() {
     );
   });
 
-  testWidgets('schermata minimale: scanner + idle 5m, senza elenco/revoca', (
-    tester,
-  ) async {
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    required bool offerScanner,
+  }) async {
     studentSession.value = StudentSession(
       studentId: 'stu-1',
       firstName: 'Ada',
@@ -38,18 +39,29 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: CollegaComputerPage(service: service),
+        home: CollegaComputerPage(
+          service: service,
+          offerScannerOverride: offerScanner,
+        ),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('smartphone: scanner + idle 5m, senza elenco/revoca', (
+    tester,
+  ) async {
+    await pumpPage(tester, offerScanner: true);
 
     expect(find.text('Collega un computer'), findsWidgets);
+    expect(find.byKey(const Key('collega_phone_copy')), findsOneWidget);
     expect(
       find.textContaining('Inquadra il QR mostrato sul computer'),
       findsOneWidget,
     );
     expect(find.byKey(const Key('collega_open_scanner')), findsOneWidget);
     expect(find.text('Apri scanner'), findsOneWidget);
+    expect(find.byKey(const Key('collega_open_pc_qr')), findsNothing);
     expect(find.byKey(const Key('collega_idle_hint')), findsOneWidget);
     expect(find.textContaining('5 minuti'), findsOneWidget);
 
@@ -60,5 +72,28 @@ void main() {
     expect(find.byKey(const Key('collega_pc_sessions_expand')), findsNothing);
     expect(find.text('Incolla'), findsNothing);
     expect(find.text('Verifica codice'), findsNothing);
+  });
+
+  testWidgets('desktop: no scanner, CTA mostra QR PC', (tester) async {
+    await pumpPage(tester, offerScanner: false);
+
+    expect(find.byKey(const Key('collega_desktop_copy')), findsOneWidget);
+    expect(find.byKey(const Key('collega_open_scanner')), findsNothing);
+    expect(find.text('Apri scanner'), findsNothing);
+    expect(find.byKey(const Key('collega_open_pc_qr')), findsOneWidget);
+    expect(
+      find.text('Mostra QR allievi su questo computer'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('collega_idle_hint')), findsOneWidget);
+  });
+
+  testWidgets('navigazione diretta desktop: nessun scanner improprio', (
+    tester,
+  ) async {
+    await pumpPage(tester, offerScanner: false);
+    expect(find.byType(CollegaComputerPage), findsOneWidget);
+    expect(find.byKey(const Key('collega_open_scanner')), findsNothing);
+    expect(find.byKey(const Key('collega_confirm')), findsNothing);
   });
 }

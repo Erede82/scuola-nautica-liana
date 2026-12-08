@@ -26,6 +26,7 @@ Future<void> _pumpSidebar(
   required StudentRegistrationStatus? status,
   StaffSchoolRole? staffRole,
   bool isStaffPreview = false,
+  bool? offerScannerOverride,
 }) async {
   await tester.binding.setSurfaceSize(const Size(390, 844));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -61,6 +62,7 @@ Future<void> _pumpSidebar(
             child: StudentHomeSidebar(
               closeDrawerOnNavigate: false,
               onOpenPlaceholder: (title, message, icon) {},
+              offerScannerOverride: offerScannerOverride,
             ),
           ),
         ),
@@ -71,10 +73,14 @@ Future<void> _pumpSidebar(
 }
 
 void main() {
-  testWidgets('active: voce Collega un computer e scanner raggiungibile', (
+  testWidgets('active phone: voce Collega un computer e scanner raggiungibile', (
     tester,
   ) async {
-    await _pumpSidebar(tester, status: StudentRegistrationStatus.active);
+    await _pumpSidebar(
+      tester,
+      status: StudentRegistrationStatus.active,
+      offerScannerOverride: true,
+    );
     expect(find.byKey(const Key('drawer_collega_computer')), findsOneWidget);
     expect(find.text('Collega un computer'), findsOneWidget);
 
@@ -88,8 +94,22 @@ void main() {
     expect(find.byType(CollegaComputerPage), findsNothing);
   });
 
+  testWidgets('active desktop: voce Collega assente', (tester) async {
+    await _pumpSidebar(
+      tester,
+      status: StudentRegistrationStatus.active,
+      offerScannerOverride: false,
+    );
+    expect(find.byKey(const Key('drawer_collega_computer')), findsNothing);
+    expect(find.text('Collega un computer'), findsNothing);
+  });
+
   testWidgets('pending: voce assente', (tester) async {
-    await _pumpSidebar(tester, status: StudentRegistrationStatus.pending);
+    await _pumpSidebar(
+      tester,
+      status: StudentRegistrationStatus.pending,
+      offerScannerOverride: true,
+    );
     expect(find.byKey(const Key('drawer_collega_computer')), findsNothing);
     expect(find.text('Collega un computer'), findsNothing);
   });
@@ -99,6 +119,7 @@ void main() {
       tester,
       status: StudentRegistrationStatus.active,
       staffRole: StaffSchoolRole.schoolAdmin,
+      offerScannerOverride: true,
     );
     expect(find.byKey(const Key('drawer_collega_computer')), findsNothing);
   });
@@ -108,6 +129,7 @@ void main() {
       tester,
       status: StudentRegistrationStatus.active,
       isStaffPreview: true,
+      offerScannerOverride: true,
     );
     // In preview il blocco account non include la voce QR.
     expect(find.byKey(const Key('drawer_collega_computer')), findsNothing);

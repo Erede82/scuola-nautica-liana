@@ -28,11 +28,15 @@ class StudentHomeSidebar extends StatelessWidget {
     super.key,
     required this.closeDrawerOnNavigate,
     required this.onOpenPlaceholder,
+    this.offerScannerOverride,
   });
 
   final bool closeDrawerOnNavigate;
   final void Function(String title, String message, IconData icon)
   onOpenPlaceholder;
+
+  /// Hook test / injection: se non null, bypassa [canOfferQrScanner] sulla voce.
+  final bool? offerScannerOverride;
 
   static const Color _primaryColor = AppVisual.logoBlue;
   static const Color _backgroundColor = AppVisual.canvas;
@@ -230,7 +234,10 @@ class StudentHomeSidebar extends StatelessWidget {
                       staffAccessNotifier,
                     ]),
                     builder: (context, _) {
-                      if (!canUseStudentDeviceLoginFromContext(context)) {
+                      if (!canShowStudentCollegaComputerEntryFromContext(
+                        context,
+                        offerScannerOverride: offerScannerOverride,
+                      )) {
                         return const SizedBox.shrink();
                       }
                       return _navTile(
@@ -238,8 +245,12 @@ class StudentHomeSidebar extends StatelessWidget {
                         key: const Key('drawer_collega_computer'),
                         icon: Icons.qr_code_scanner_rounded,
                         label: 'Collega un computer',
-                        onTap: () =>
-                            _push(context, const CollegaComputerPage()),
+                        onTap: () => _push(
+                          context,
+                          CollegaComputerPage(
+                            offerScannerOverride: offerScannerOverride,
+                          ),
+                        ),
                       );
                     },
                   ),

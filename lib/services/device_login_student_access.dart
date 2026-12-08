@@ -4,6 +4,7 @@ import '../domain/backoffice/backoffice_enums.dart';
 import '../models/app_auth_summary.dart';
 import '../models/student_session.dart';
 import 'demo_student_enrollment.dart';
+import 'device_login_admin_qr_context.dart';
 import 'staff_access_service.dart';
 import 'student_area_context.dart';
 
@@ -61,4 +62,42 @@ bool canUseStudentDeviceLoginFromSummary(
       staffRole: null,
     ),
   );
+}
+
+/// Voce / card «Collega un computer» solo su client autorizzante (smartphone).
+///
+/// Su desktop web la scansione non è appropriata: il QR si mostra da Login →
+/// «Mostra QR allievi sul PC».
+bool canShowStudentCollegaComputerEntryFromContext(
+  BuildContext context, {
+  bool? isDesktopWebOverride,
+  bool? isArmedQrPcSessionOverride,
+  bool? offerScannerOverride,
+}) {
+  final offerScanner = offerScannerOverride ??
+      canOfferQrScanner(
+        isDesktopWebOverride: isDesktopWebOverride,
+        isArmedQrPcSessionOverride: isArmedQrPcSessionOverride,
+      );
+  return canUseStudentDeviceLoginFromContext(context) && offerScanner;
+}
+
+/// Variante Account hub.
+bool canShowStudentCollegaComputerEntryFromSummary(
+  AppAuthSummary summary, {
+  bool isStaffPreview = false,
+  bool? isDesktopWebOverride,
+  bool? isArmedQrPcSessionOverride,
+  bool? offerScannerOverride,
+}) {
+  final offerScanner = offerScannerOverride ??
+      canOfferQrScanner(
+        isDesktopWebOverride: isDesktopWebOverride,
+        isArmedQrPcSessionOverride: isArmedQrPcSessionOverride,
+      );
+  return canUseStudentDeviceLoginFromSummary(
+        summary,
+        isStaffPreview: isStaffPreview,
+      ) &&
+      offerScanner;
 }

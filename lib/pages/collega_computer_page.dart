@@ -2,14 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
+import '../services/device_login_admin_qr_context.dart';
 import '../services/device_login_challenge.dart';
 import '../services/device_login_registry.dart';
 import '../services/device_login_student_access.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/branded_app_bar_title.dart';
+import 'accedi_da_pc_page.dart';
 import 'device_login_qr_scanner_page.dart';
 
 /// iPhone / PWA: scansione QR → conferma accesso PC.
+///
+/// Su computer/desktop web non offre lo scanner: guida al flusso
+/// «Mostra QR allievi sul PC» (stessa classificazione del gestionale).
 ///
 /// UI allievo minimale. List/revoke Edge restano disponibili nel client
 /// (`DeviceLoginPcSessionControl`) per un percorso secondario futuro.
@@ -17,9 +22,13 @@ class CollegaComputerPage extends StatefulWidget {
   const CollegaComputerPage({
     super.key,
     this.service,
+    this.offerScannerOverride,
   });
 
   final DeviceLoginChallengeService? service;
+
+  /// Hook test / injection: se non null, bypassa [canOfferQrScanner].
+  final bool? offerScannerOverride;
 
   @override
   State<CollegaComputerPage> createState() => _CollegaComputerPageState();
@@ -35,6 +44,9 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
   bool _busy = false;
   bool _inspected = false;
   bool _accessDenied = false;
+
+  bool get _offerScanner =>
+      widget.offerScannerOverride ?? canOfferQrScanner();
 
   @override
   void initState() {
@@ -75,6 +87,7 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
   }
 
   Future<void> _openScanner() async {
+    if (!_offerScanner) return;
     final raw = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
         builder: (_) => const DeviceLoginQrScannerPage(),
@@ -82,6 +95,14 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
     );
     if (!mounted || raw == null || raw.trim().isEmpty) return;
     await _applyRawCode(raw);
+  }
+
+  Future<void> _openShowQrOnPc() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const AccediDaPcPage(),
+      ),
+    );
   }
 
   Future<void> _inspect() async {
@@ -172,6 +193,7 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final offerScanner = _offerScanner;
 
     return Scaffold(
       backgroundColor: AppVisual.canvas,
@@ -196,17 +218,35 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
               padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
               children: [
                 Text(
-                  'Inquadra il QR mostrato sul computer.',
+                  offerScanner
+                      ? 'Inquadra il QR mostrato sul computer.'
+                      : 'Su questo computer non si apre lo scanner. '
+                          'Per autorizzare un collegamento usa lo smartphone; '
+                          'per mostrare il QR usa «Mostra QR allievi su questo computer».',
+                  key: Key(
+                    offerScanner
+                        ? 'collega_phone_copy'
+                        : 'collega_desktop_copy',
+                  ),
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(height: 1.4),
                 ),
                 const SizedBox(height: 22),
-                FilledButton.icon(
-                  key: const Key('collega_open_scanner'),
-                  onPressed: _busy ? null : _openScanner,
-                  icon: const Icon(Icons.qr_code_scanner_rounded),
-                  label: const Text('Apri scanner'),
-                ),
+                if (offerScanner) ...[
+                  FilledButton.icon(
+                    key: const Key('collega_open_scanner'),
+                    onPressed: _busy ? null : _openScanner,
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: const Text('Apri scanner'),
+                  ),
+                ] else ...[
+                  OutlinedButton.icon(
+                    key: const Key('collega_open_pc_qr'),
+                    onPressed: _busy ? null : _openShowQrOnPc,
+                    icon: const Icon(Icons.qr_code_2_rounded),
+                    label: const Text('Mostra QR allievi su questo computer'),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Text(
                   'Il computer si disconnette automaticamente dopo 5 minuti '
@@ -218,7 +258,7 @@ class _CollegaComputerPageState extends State<CollegaComputerPage> {
                     height: 1.35,
                   ),
                 ),
-                if (_inspected && _challengeId != null) ...[
+                if (offerScanner && _inspected && _challengeId != null) ...[
                   const SizedBox(height: 24),
                   Container(
                     padding: const EdgeInsets.all(16),

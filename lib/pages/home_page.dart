@@ -156,7 +156,7 @@ class HomePage extends StatelessWidget {
   }
 
   List<Widget> _dashboardCardChildren(BuildContext context) {
-    final showQr = canUseStudentDeviceLoginFromContext(context);
+    final showQr = canShowStudentCollegaComputerEntryFromContext(context);
     return [
       DashboardActionCard(
         dense: true,
@@ -552,7 +552,7 @@ class _DesktopDashboardCards extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([studentSession, staffAccessNotifier]),
       builder: (context, _) {
-        final showQr = canUseStudentDeviceLoginFromContext(context);
+        final showQr = canShowStudentCollegaComputerEntryFromContext(context);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

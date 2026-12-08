@@ -155,7 +155,9 @@ class AccountHubPage extends StatelessWidget {
                     ],
                     if (!isGuest &&
                         studentSession.value?.studentId != null) ...[
-                      if (canUseStudentDeviceLoginFromSummary(summary)) ...[
+                      if (canShowStudentCollegaComputerEntryFromSummary(
+                        summary,
+                      )) ...[
                         const _TileDivider(),
                         AccountOptionTile(
                           key: const Key('account_collega_computer_tile'),
