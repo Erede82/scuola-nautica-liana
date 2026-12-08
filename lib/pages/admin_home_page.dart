@@ -7,6 +7,7 @@ import '../constants/app_branding.dart';
 import '../domain/backoffice/ids.dart';
 import '../models/student_session.dart';
 import '../repositories/backoffice/backoffice_registry.dart';
+import '../app_root_navigator.dart';
 import '../services/auth_identity.dart';
 import '../services/auth_logout_navigation.dart';
 import '../services/demo_student_enrollment.dart';
@@ -32,7 +33,6 @@ import 'backoffice/settings_directory_page.dart';
 import 'backoffice/student_360_direct_page.dart';
 import 'backoffice/video_courses_admin_page.dart';
 import 'feature_placeholder_page.dart';
-import 'home_page.dart';
 import 'student_area_preview_page.dart';
 import 'study_access_admin_page.dart';
 import '../theme/app_visual_tokens.dart';
@@ -218,12 +218,19 @@ class AdminHomePage extends StatelessWidget {
                     ),
                     const SizedBox(height: 18),
                     FilledButton(
-                      onPressed: () {
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const HomePage(),
-                          ),
-                        );
+                      key: const Key('admin_access_denied_home_cta'),
+                      onPressed: () async {
+                        final snap = staffAccessNotifier.value;
+                        final hasSession = snap.hasAuthSession ||
+                            studentSession.value != null ||
+                            AuthIdentity.hasSupabaseJwt();
+                        if (!hasSession) {
+                          await signOutAndReturnToWelcome();
+                          return;
+                        }
+                        final nav = appRootNavigatorKey.currentState ??
+                            Navigator.of(context);
+                        nav.popUntil((route) => route.isFirst);
                       },
                       style: FilledButton.styleFrom(
                         backgroundColor: _primaryColor,

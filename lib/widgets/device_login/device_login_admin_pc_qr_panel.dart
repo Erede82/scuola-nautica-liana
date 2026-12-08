@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../pages/admin_home_page.dart';
 import '../../services/auth_flow_state.dart';
 import '../../services/device_login_admin_edge_client.dart';
 import '../../services/device_login_challenge.dart';
@@ -76,8 +75,10 @@ class _DeviceLoginAdminPcQrPanelState extends State<DeviceLoginAdminPcQrPanel> {
       setState(() {
         _challenge = c;
         _phase = 'waiting';
-        _secondsLeft =
-            c.expiresAt.difference(DateTime.now()).inSeconds.clamp(0, 90);
+        _secondsLeft = c.expiresAt
+            .difference(DateTime.now())
+            .inSeconds
+            .clamp(0, 90);
       });
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _tick());
       _countdown = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -157,8 +158,9 @@ class _DeviceLoginAdminPcQrPanelState extends State<DeviceLoginAdminPcQrPanel> {
     });
     deviceLoginInProgress.value = true;
     try {
-      final authRes =
-          await Supabase.instance.client.auth.setSession(tokens.refreshToken);
+      final authRes = await Supabase.instance.client.auth.setSession(
+        tokens.refreshToken,
+      );
       if (authRes.session == null) {
         throw StateError('Sessione non valida dopo lo scambio.');
       }
@@ -286,10 +288,11 @@ class _DeviceLoginAdminPcQrPanelState extends State<DeviceLoginAdminPcQrPanel> {
   }
 }
 
+/// Dopo QR gestionale: torna alla root. [AppAuthGate] resta la route first e
+/// mostra [AdminHomePage] in base a sessione/ruolo (come il QR allievo).
+///
+/// Non usare [Navigator.pushReplacement] sulla root: rimuoverebbe AppAuthGate
+/// e spezzerebbe il logout verso Welcome.
 void navigateAdminPcAfterLogin(BuildContext context) {
-  final nav = Navigator.of(context);
-  nav.popUntil((route) => route.isFirst);
-  nav.pushReplacement(
-    MaterialPageRoute<void>(builder: (_) => const AdminHomePage()),
-  );
+  Navigator.of(context).popUntil((route) => route.isFirst);
 }
