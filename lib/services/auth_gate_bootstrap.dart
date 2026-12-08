@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
 
-/// Coordina auth bootstrap + hero warmup prima di lasciare lo StartupShell.
+/// Coordina il gate auth prima di lasciare lo StartupShell.
 ///
-/// FRONT.8: Welcome monta solo quando entrambi sono completi.
+/// La Welcome pubblica non deve restare bloccata dal warmup della hero:
+/// la sicurezza dipende dal bootstrap auth, non dal precache immagine.
 bool isAuthGateReady({
   required bool authComplete,
   required bool heroWarmupComplete,
 }) {
-  return authComplete && heroWarmupComplete;
+  return authComplete;
 }
 
 /// Future paralleli: entrambi devono completare prima del gate ready.

@@ -238,6 +238,17 @@
   <script>
     (function () {
       try {
+        window.__lianaStartupEvents = window.__lianaStartupEvents || [];
+        window.__lianaStartupPush = function (label) {
+          try {
+            window.__lianaStartupEvents.push({
+              t: Math.round(performance.now()),
+              label: String(label),
+            });
+          } catch (_) {}
+        };
+        window.__lianaStartupPush('HTML_BOOTSTRAP_START');
+
         // Ripristino live 28-11: dismiss Capri persistente (bfcache / Indietro).
         // NON rimuovere Capri al primo pageshow di cold-start.
         function splashAlreadyDismissed() {
@@ -382,6 +393,10 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js" async></script>
+  <script
+    src="flutter_bootstrap.js"
+    async
+    onload="window.__lianaStartupPush && window.__lianaStartupPush('FLUTTER_BOOTSTRAP_JS_LOADED')"
+  ></script>
 </body>
 </html>

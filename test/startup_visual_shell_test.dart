@@ -103,7 +103,7 @@ void main() {
   });
 
   testWidgets(
-    'AppAuthGate: bootstrap → shell Capri; poi Welcome dopo hero ready',
+    'AppAuthGate: bootstrap → shell Capri; poi Welcome anche con hero pending',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -119,15 +119,14 @@ void main() {
         ),
       );
       await tester.pump();
-
-      expect(find.byType(StartupVisualShell), findsOneWidget);
-      expect(find.byType(WelcomePage), findsNothing);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(StartupVisualShell), findsNothing);
+      expect(find.byType(WelcomePage), findsOneWidget);
 
       warmup.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.byType(StartupVisualShell), findsNothing);
       expect(find.byType(WelcomePage), findsOneWidget);
     },
   );

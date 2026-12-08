@@ -1,0 +1,1 @@
+void pushStartupDiagnostic(String line) {}

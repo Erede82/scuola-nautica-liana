@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 
 import '../app_root_navigator.dart';
+import 'startup_diagnostics_sink_stub.dart'
+    if (dart.library.html) 'startup_diagnostics_sink_web.dart'
+    as sink;
 import 'startup_history_diagnostics.dart';
 import 'startup_viewport_diagnostics.dart';
 
@@ -47,6 +50,7 @@ abstract final class StartupDiagnostics {
     final line = '[STARTUP +${ms}ms] $event';
     capturedEvents.add(line);
     debugPrint(line);
+    sink.pushStartupDiagnostic(line);
   }
 
   /// Registra (o aggiorna) un target geometrico diagnostico.

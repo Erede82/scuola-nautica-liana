@@ -101,9 +101,12 @@ class _AppAuthGateState extends State<AppAuthGate> {
 
   Future<void> _runAuthBootstrap() async {
     try {
+      // Spostato da main(): runApp non attende più Auth, ma i listener staff
+      // e il restore sessione restano obbligatori prima dello sblocco gate.
+      await bootstrapAppAuth();
       await _finalizeAuthBootstrap();
     } catch (_) {
-      // Auth bootstrap best-effort: gate procede comunque dopo hero.
+      // Auth bootstrap best-effort: gate procede comunque dopo authComplete.
     }
     if (!mounted) return;
     setState(() {
@@ -144,6 +147,11 @@ class _AppAuthGateState extends State<AppAuthGate> {
     }
     if (!_bootstrapping) return;
     _bootstrapping = false;
+    StartupDiagnostics.log(
+      _heroWarmupComplete
+          ? 'AUTH gateInteractive heroReady'
+          : 'AUTH gateInteractive heroPending',
+    );
     if (!SupabaseConfig.isConfigured ||
         Supabase.instance.client.auth.currentUser == null) {
       StartupDiagnostics.log('AUTH gateWelcome');
