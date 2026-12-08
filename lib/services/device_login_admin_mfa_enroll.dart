@@ -24,16 +24,73 @@ class DeviceLoginAdminMfaEnrollResult {
   }
 }
 
+/// Stato enrollment lato Auth (senza secret).
+enum AdminMfaSetupState {
+  /// Nessun TOTP.
+  none,
+
+  /// TOTP creato ma non ancora verificato.
+  pendingUnverified,
+
+  /// Almeno un TOTP verified.
+  verified,
+}
+
+/// Classifica fattori TOTP. Usa [all] perché gotrue espone in `.totp`
+/// **solo** i verified — gli unverified stanno solo in `.all`.
+AdminMfaSetupState classifyAdminMfaSetupFromFactors(Iterable<Factor> factors) {
+  var hasVerified = false;
+  var hasUnverified = false;
+  for (final f in factors) {
+    if (f.factorType != FactorType.totp) continue;
+    if (f.status == FactorStatus.verified) {
+      hasVerified = true;
+    } else if (f.status == FactorStatus.unverified) {
+      hasUnverified = true;
+    }
+  }
+  if (hasVerified) return AdminMfaSetupState.verified;
+  if (hasUnverified) return AdminMfaSetupState.pendingUnverified;
+  return AdminMfaSetupState.none;
+}
+
+/// Estrae TOTP unverified da una risposta [listFactors].
+///
+/// **Bug storico:** filtrare `response.totp` non trova mai unverified,
+/// perché gotrue popola `.totp` solo con verified.
+List<Factor> unverifiedTotpFactorsFromListResponse(
+  AuthMFAListFactorsResponse response,
+) {
+  return response.all
+      .where(
+        (f) =>
+            f.factorType == FactorType.totp &&
+            f.status == FactorStatus.unverified,
+      )
+      .toList();
+}
+
+List<Factor> verifiedTotpFactorsFromListResponse(
+  AuthMFAListFactorsResponse response,
+) {
+  // `.totp` è già solo verified; allineiamo comunque il filtro esplicito.
+  return response.totp
+      .where((f) => f.status == FactorStatus.verified)
+      .toList();
+}
+
+Future<AuthMFAListFactorsResponse> _listMfaFactors() {
+  return Supabase.instance.client.auth.mfa.listFactors();
+}
+
 Future<List<Factor>> listVerifiedTotpFactors() async {
-  final factors = await Supabase.instance.client.auth.mfa.listFactors();
-  return factors.totp.where((f) => f.status == FactorStatus.verified).toList();
+  final factors = await _listMfaFactors();
+  return verifiedTotpFactorsFromListResponse(factors);
 }
 
 Future<List<Factor>> listUnverifiedTotpFactors() async {
-  final factors = await Supabase.instance.client.auth.mfa.listFactors();
-  return factors.totp
-      .where((f) => f.status == FactorStatus.unverified)
-      .toList();
+  final factors = await _listMfaFactors();
+  return unverifiedTotpFactorsFromListResponse(factors);
 }
 
 Future<Factor?> firstUnverifiedTotpFactor() async {
@@ -46,6 +103,11 @@ Future<bool> hasVerifiedTotpFactor() async {
   return list.isNotEmpty;
 }
 
+Future<AdminMfaSetupState> readAdminMfaSetupState() async {
+  final factors = await _listMfaFactors();
+  return classifyAdminMfaSetupFromFactors(factors.all);
+}
+
 /// Messaggio UI da errori Auth MFA (senza secret/codici).
 String humanizeAdminMfaAuthError(Object error) {
   final raw = error.toString();
@@ -53,7 +115,18 @@ String humanizeAdminMfaAuthError(Object error) {
   if (lower.contains('invalid') && lower.contains('code')) {
     return 'Codice TOTP non valido. Riprova con il codice attuale.';
   }
-  if (lower.contains('expired') || lower.contains('timeout')) {
+  if (lower.contains('challenge') &&
+      (lower.contains('expired') || lower.contains('not found'))) {
+    return 'Challenge scaduta. Inserisci di nuovo il codice attuale e conferma.';
+  }
+  if (lower.contains('session') &&
+      (lower.contains('expired') || lower.contains('not found'))) {
+    return 'Sessione scaduta. Accedi di nuovo e ripeti la verifica MFA.';
+  }
+  if (lower.contains('timeout')) {
+    return 'Operazione scaduta. Riprova con il codice attuale.';
+  }
+  if (lower.contains('expired')) {
     return 'Sessione MFA scaduta. Ripeti la verifica.';
   }
   if (lower.contains('network') ||
@@ -63,7 +136,8 @@ String humanizeAdminMfaAuthError(Object error) {
     return 'Errore di rete durante la verifica MFA. Riprova.';
   }
   if (lower.contains('already') && lower.contains('enroll')) {
-    return 'Configurazione MFA già in corso. Annulla e riprova.';
+    return 'Configurazione MFA già in corso. Completa il codice a 6 cifre '
+        'oppure annulla la configurazione incompleta.';
   }
   if (lower.contains('enrollment_missing_secret')) {
     return 'Impossibile avviare la configurazione MFA. Riprova.';
@@ -74,16 +148,13 @@ String humanizeAdminMfaAuthError(Object error) {
           lower.contains('unique') ||
           lower.contains('duplicate'))) {
     return 'Esiste già una configurazione MFA in corso. '
-        'Usa «Annulla configurazione» oppure conferma il codice, poi riprova.';
+        'Conferma il codice oppure annulla la configurazione incompleta.';
   }
   if (lower.contains('aal') ||
       lower.contains('insufficient') ||
       lower.contains('mfa challenge')) {
     return 'Serve una sessione valida per completare la verifica. '
         'Esci e rientra nell’account, poi riprova.';
-  }
-  if (lower.contains('session') && lower.contains('expired')) {
-    return 'Sessione scaduta. Accedi di nuovo e ripeti la verifica MFA.';
   }
   // Evita di mostrare payload grezzi Auth.
   return 'Operazione MFA non riuscita. Riprova.';

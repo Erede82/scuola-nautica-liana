@@ -92,7 +92,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
-  Future<void> _bootstrap() async {
+  Future<void> _bootstrap({bool afterManualRecheck = false}) async {
     if (!mounted) return;
     if (!canUseAdminDeviceLoginFromContext(context)) {
       setState(() {
@@ -110,11 +110,16 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     if (!mounted) return;
 
     var ready = widget.debugTotpReady;
+    AdminMfaSetupState? setup;
     if (ready == null) {
       try {
-        ready = SupabaseConfig.isConfigured
-            ? await hasVerifiedTotpFactor()
-            : false;
+        if (!SupabaseConfig.isConfigured) {
+          ready = false;
+          setup = AdminMfaSetupState.none;
+        } else {
+          setup = await readAdminMfaSetupState();
+          ready = setup == AdminMfaSetupState.verified;
+        }
       } catch (e) {
         if (!mounted) return;
         setState(() {
@@ -136,10 +141,24 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
             'Su questo computer non si apre lo scanner. '
             'Mostra il QR gestionale qui (se non sei autenticato) '
             'oppure usa il cellulare per scansionare.';
-      } else if (!_totpReady) {
-        _statusMessage =
-            'Completa prima la verifica di sicurezza in Account. '
-            'Poi torna qui per scansionare il QR gestionale.';
+      } else if (_totpReady) {
+        if (afterManualRecheck) {
+          _statusMessage =
+              'Verifica configurata. Puoi scansionare il QR gestionale.';
+        }
+      } else if (setup == AdminMfaSetupState.pendingUnverified) {
+        _statusMessage = afterManualRecheck
+            ? 'La verifica non è ancora completa: esiste una configurazione in corso. '
+                'Apri «Verifica di sicurezza», inserisci il codice a 6 cifre e conferma. '
+                '«Ho già completato» non attiva MFA finché Auth non riporta un fattore verificato.'
+            : 'Configurazione MFA da completare. Apri la verifica di sicurezza '
+                'e conferma il codice dall’autenticatore (non creare una seconda voce).';
+      } else {
+        _statusMessage = afterManualRecheck
+            ? 'Auth non riporta ancora una verifica configurata. '
+                'Apri la verifica di sicurezza e completa l’attivazione.'
+            : 'Completa prima la verifica di sicurezza in Account. '
+                'Poi torna qui per scansionare il QR gestionale.';
       }
     });
 
@@ -211,16 +230,40 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
     );
     if (!mounted) return;
     try {
-      final ready = widget.debugTotpReady ??
-          (SupabaseConfig.isConfigured
-              ? await hasVerifiedTotpFactor()
-              : false);
+      if (widget.debugTotpReady != null) {
+        final ready = widget.debugTotpReady!;
+        setState(() {
+          _totpReady = ready;
+          _statusMessage = ready
+              ? 'Verifica configurata. Puoi scansionare il QR gestionale.'
+              : 'Verifica di sicurezza non ancora attiva. Completa la configurazione e riprova.';
+        });
+        return;
+      }
+      if (!SupabaseConfig.isConfigured) {
+        setState(() {
+          _totpReady = false;
+          _statusMessage =
+              'Verifica di sicurezza non ancora attiva. Completa la configurazione e riprova.';
+        });
+        return;
+      }
+      final setup = await readAdminMfaSetupState();
       if (!mounted) return;
+      final ready = setup == AdminMfaSetupState.verified;
       setState(() {
         _totpReady = ready;
-        _statusMessage = ready
-            ? 'Verifica di sicurezza attiva. Puoi scansionare il QR gestionale.'
-            : 'Verifica di sicurezza non ancora attiva. Completa la configurazione e riprova.';
+        if (ready) {
+          _statusMessage =
+              'Verifica configurata. Puoi scansionare il QR gestionale.';
+        } else if (setup == AdminMfaSetupState.pendingUnverified) {
+          _statusMessage =
+              'Configurazione ancora da completare: conferma il codice a 6 cifre '
+              'nella verifica di sicurezza.';
+        } else {
+          _statusMessage =
+              'Verifica di sicurezza non ancora attiva. Completa la configurazione e riprova.';
+        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -539,7 +582,7 @@ class _CollegaComputerAdminPageState extends State<CollegaComputerAdminPage> {
                               ? null
                               : () async {
                                   setState(() => _loadingGate = true);
-                                  await _bootstrap();
+                                  await _bootstrap(afterManualRecheck: true);
                                 },
                           icon: const Icon(Icons.refresh_rounded),
                           label: const Text('Ho già completato la verifica'),

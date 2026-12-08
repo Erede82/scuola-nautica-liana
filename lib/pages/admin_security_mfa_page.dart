@@ -22,12 +22,15 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
   bool _loading = true;
   bool _busy = false;
   bool _accessDenied = false;
-  bool _totpReady = false;
+  AdminMfaSetupState _setupState = AdminMfaSetupState.none;
   String? _status;
   String? _code;
   DeviceLoginAdminMfaEnrollResult? _enrollment;
   /// Enrollment già avviato su Auth ma non ancora verificato (senza secret in UI).
   String? _resumeFactorId;
+  String? _resumeFriendlyName;
+
+  bool get _totpReady => _setupState == AdminMfaSetupState.verified;
 
   @override
   void initState() {
@@ -57,60 +60,61 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       _status = null;
     });
     try {
-      final ready = await hasVerifiedTotpFactor();
+      final state = await readAdminMfaSetupState();
       if (!mounted) return;
-      if (ready) {
+      if (state == AdminMfaSetupState.verified) {
         setState(() {
-          _totpReady = true;
+          _setupState = state;
           _enrollment = null;
           _resumeFactorId = null;
+          _resumeFriendlyName = null;
           _loading = false;
           _status =
-              'Verifica di sicurezza attiva. Puoi collegare un computer.';
+              'Verifica configurata. Puoi collegare un computer con il QR gestionale.';
         });
         return;
       }
-      final pending = await firstUnverifiedTotpFactor();
-      if (!mounted) return;
-      setState(() {
-        _totpReady = false;
-        _loading = false;
-        if (pending != null) {
-          _resumeFactorId = pending.id;
+      if (state == AdminMfaSetupState.pendingUnverified) {
+        final pending = await firstUnverifiedTotpFactor();
+        if (!mounted) return;
+        setState(() {
+          _setupState = state;
+          _loading = false;
           _enrollment = null;
-          _status =
-              'La configurazione è iniziata ma non è ancora confermata. '
-              'Inserisci il codice a 6 cifre dall’app autenticatore, oppure annulla e ricomincia.';
-        } else {
-          _resumeFactorId = null;
-          _status =
-              'Attiva un’app autenticatore per confermare gli accessi al gestionale.';
-        }
+          _resumeFactorId = pending?.id;
+          _resumeFriendlyName = pending?.friendlyName;
+          _status = pending == null
+              ? 'Configurazione da completare, ma il fattore non è leggibile. '
+                  'Annulla la configurazione incompleta e ricomincia.'
+              : 'Configurazione da completare. '
+                  'Apri l’app autenticatore (voce «${pending.friendlyName ?? 'Liana gestionale'}»), '
+                  'inserisci il codice a 6 cifre qui sotto e conferma. '
+                  'Non creare una seconda voce nell’autenticatore.';
+        });
+        return;
+      }
+      setState(() {
+        _setupState = AdminMfaSetupState.none;
+        _resumeFactorId = null;
+        _resumeFriendlyName = null;
+        _loading = false;
+        _status =
+            'Attiva un’app autenticatore per confermare gli accessi al gestionale.';
       });
     } catch (e) {
       if (!mounted) return;
-      // Non lasciare «da configurare» se esiste ancora un enrollment pending.
-      String? pendingId;
-      try {
-        pendingId = (await firstUnverifiedTotpFactor())?.id;
-      } catch (_) {}
-      if (!mounted) return;
       setState(() {
         _loading = false;
-        _totpReady = false;
-        _resumeFactorId = pendingId;
         _status = humanizeAdminMfaAuthError(e);
       });
     }
   }
 
   Future<void> _startEnroll() async {
-    final previousResume = _resumeFactorId;
     setState(() {
       _busy = true;
       _status = null;
       _code = null;
-      // Non azzerare il resume finché enroll non riesce (altrimenti «da configurare»).
     });
     try {
       final res = await beginTotpEnrollment();
@@ -118,22 +122,18 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       setState(() {
         _enrollment = res;
         _resumeFactorId = null;
-        _totpReady = false;
+        _resumeFriendlyName = null;
+        _setupState = AdminMfaSetupState.pendingUnverified;
         _status =
             'Apri l’app autenticatore sul cellulare, inquadra il QR o inserisci la chiave, '
             'poi conferma con il codice a 6 cifre.';
       });
     } catch (e) {
       if (!mounted) return;
-      String? pendingId = previousResume;
-      try {
-        pendingId = (await firstUnverifiedTotpFactor())?.id ?? previousResume;
-      } catch (_) {}
+      // Se Auth ha già un pending, ripristina lo stato B invece di restare su A.
+      await _refresh();
       if (!mounted) return;
       setState(() {
-        _enrollment = null;
-        _resumeFactorId = pendingId;
-        _totpReady = false;
         _status = humanizeAdminMfaAuthError(e);
       });
     } finally {
@@ -142,18 +142,45 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
   }
 
   Future<void> _cancelEnroll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Annulla configurazione incompleta?'),
+        content: const Text(
+          'Rimuove soltanto la configurazione non ancora verificata. '
+          'Dovrai scansionare di nuovo il QR nell’app autenticatore. '
+          'Nessun fattore già verificato viene eliminato.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Indietro'),
+          ),
+          FilledButton(
+            key: const Key('admin_security_mfa_cancel_confirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Annulla configurazione incompleta'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() {
       _busy = true;
       _status = null;
     });
     try {
-      await cancelPendingTotpEnrollment();
+      final n = await cancelPendingTotpEnrollment();
       if (!mounted) return;
       setState(() {
         _enrollment = null;
         _resumeFactorId = null;
+        _resumeFriendlyName = null;
         _code = null;
-        _status = 'Configurazione annullata.';
+        _status = n > 0
+            ? 'Configurazione incompleta annullata. Puoi ricominciare.'
+            : 'Nessuna configurazione incompleta da annullare.';
       });
       await _refresh();
     } catch (e) {
@@ -169,7 +196,13 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
     final resumeId = _resumeFactorId;
     final factorId = enroll?.factorId ?? resumeId;
     final code = _code?.trim() ?? '';
-    if (factorId == null || factorId.isEmpty) return;
+    if (factorId == null || factorId.isEmpty) {
+      setState(() {
+        _status =
+            'Nessuna configurazione da confermare. Aggiorna lo stato oppure ricomincia.';
+      });
+      return;
+    }
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
       setState(() {
         _status = 'Inserisci il codice a sei cifre dell’app autenticatore.';
@@ -188,12 +221,18 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
       setState(() {
         _enrollment = null;
         _resumeFactorId = null;
+        _resumeFriendlyName = null;
         _code = null;
-        _totpReady = ready;
+        _setupState =
+            ready ? AdminMfaSetupState.verified : AdminMfaSetupState.pendingUnverified;
         _status = ready
-            ? 'Verifica di sicurezza attivata. Ora puoi collegare un computer.'
-            : 'Conferma inviata, ma la verifica non risulta ancora attiva. Riprova.';
+            ? 'Verifica configurata. Ora puoi collegare un computer.'
+            : 'Conferma inviata, ma Auth non riporta ancora un fattore verificato. '
+                'Aggiorna lo stato o riprova con il codice attuale.';
       });
+      if (!ready) {
+        await _refresh();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _status = humanizeAdminMfaAuthError(e));
@@ -202,11 +241,25 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
     }
   }
 
+  String _statusTitle() {
+    switch (_setupState) {
+      case AdminMfaSetupState.verified:
+        return 'Stato: verifica configurata';
+      case AdminMfaSetupState.pendingUnverified:
+        return 'Stato: configurazione da completare';
+      case AdminMfaSetupState.none:
+        return 'Stato: da configurare';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final enroll = _enrollment;
     final showCodeForm = enroll != null || _resumeFactorId != null;
+    final showStart = !_totpReady &&
+        _setupState == AdminMfaSetupState.none &&
+        !showCodeForm;
 
     return Scaffold(
       backgroundColor: AppVisual.canvas,
@@ -268,11 +321,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _totpReady
-                                ? 'Stato: attiva'
-                                : showCodeForm
-                                    ? 'Stato: in attesa di conferma'
-                                    : 'Stato: da configurare',
+                            _statusTitle(),
                             textAlign: TextAlign.center,
                             style: textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w800,
@@ -281,6 +330,18 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                                   : AppVisual.logoBlue,
                             ),
                           ),
+                          if (_resumeFriendlyName != null &&
+                              _setupState ==
+                                  AdminMfaSetupState.pendingUnverified) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Fattore in sospeso: $_resumeFriendlyName',
+                              textAlign: TextAlign.center,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: AppVisual.inkMuted,
+                              ),
+                            ),
+                          ],
                           if (_status != null) ...[
                             const SizedBox(height: 10),
                             Text(
@@ -292,7 +353,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                             ),
                           ],
                           const SizedBox(height: 16),
-                          if (!_totpReady && !showCodeForm)
+                          if (showStart)
                             FilledButton(
                               key: const Key('admin_security_mfa_enroll_start'),
                               onPressed: _busy ? null : _startEnroll,
@@ -336,6 +397,7 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                               key: const Key('admin_security_mfa_totp'),
                               keyboardType: TextInputType.number,
                               maxLength: 6,
+                              enabled: !_busy,
                               inputFormatters: [
                                 FilteringTextInputFormatter.digitsOnly,
                               ],
@@ -364,16 +426,16 @@ class _AdminSecurityMfaPageState extends State<AdminSecurityMfaPage> {
                             OutlinedButton(
                               key: const Key('admin_security_mfa_cancel'),
                               onPressed: _busy ? null : _cancelEnroll,
-                              child: const Text('Annulla configurazione'),
+                              child: const Text(
+                                'Annulla configurazione incompleta',
+                              ),
                             ),
                           ],
-                          if (_totpReady) ...[
-                            OutlinedButton(
-                              key: const Key('admin_security_mfa_refresh'),
-                              onPressed: _busy ? null : _refresh,
-                              child: const Text('Aggiorna stato'),
-                            ),
-                          ],
+                          OutlinedButton(
+                            key: const Key('admin_security_mfa_refresh'),
+                            onPressed: _busy ? null : _refresh,
+                            child: const Text('Aggiorna stato'),
+                          ),
                         ],
                       ),
                     ),

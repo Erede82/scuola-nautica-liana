@@ -20,6 +20,12 @@ void main() {
     );
   });
 
+  test('etichette stato A/B/C coerenti con enum', () {
+    expect(AdminMfaSetupState.none.name, 'none');
+    expect(AdminMfaSetupState.pendingUnverified.name, 'pendingUnverified');
+    expect(AdminMfaSetupState.verified.name, 'verified');
+  });
+
   test('humanize MFA: factor già presente senza secret', () {
     final msg = humanizeAdminMfaAuthError(
       Exception('factor already exists / duplicate'),
@@ -31,7 +37,11 @@ void main() {
   test('humanize MFA: sessione/challenge scaduta', () {
     expect(
       humanizeAdminMfaAuthError(Exception('session expired')),
-      contains('Sessione MFA scaduta'),
+      contains('Sessione scaduta'),
+    );
+    expect(
+      humanizeAdminMfaAuthError(Exception('MFA challenge expired')),
+      contains('Challenge scaduta'),
     );
   });
 
