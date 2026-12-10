@@ -94,47 +94,45 @@
       font-family: 'Montserrat';
       font-style: normal;
       font-weight: 400;
-      font-display: block;
+      font-display: swap;
       src: url('assets/google_fonts/Montserrat-Regular.ttf') format('truetype');
     }
     @font-face {
       font-family: 'Montserrat';
       font-style: normal;
       font-weight: 500;
-      font-display: block;
+      font-display: swap;
       src: url('assets/google_fonts/Montserrat-Medium.ttf') format('truetype');
     }
     @font-face {
       font-family: 'Montserrat';
       font-style: normal;
       font-weight: 600;
-      font-display: block;
+      font-display: swap;
       src: url('assets/google_fonts/Montserrat-SemiBold.ttf') format('truetype');
     }
     @font-face {
       font-family: 'Montserrat';
       font-style: normal;
       font-weight: 700;
-      font-display: block;
+      font-display: swap;
       src: url('assets/google_fonts/Montserrat-Bold.ttf') format('truetype');
     }
     /* RELEASE.FINAL: root Navy permanente; Capri solo sull'overlay splash. */
-    /* iOS PWA 2026.12.03.7+: overscroll-behavior da solo NON basta.
-       Pin fixed del documento + flutter-view: evita rubber-band WebKit del
-       viewport che espone splash Capri / apple-touch-startup-image. */
+    /* K.8C: CSS viewport consolidato da prova GOOD K.8B (pre-ab04100).
+       Niente position:fixed su html/body né pin fixed su flutter-view:
+       il pin ab04100 bloccava digitazione desktop. Mobile resta OK come 851f3e3
+       (overscroll-behavior + touch-action pan-y). */
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      position: fixed;
-      inset: 0;
       background-color: #005E83;
       overflow: hidden;
       overscroll-behavior: none;
       overscroll-behavior-x: none;
-      overscroll-behavior-y: none;
-      touch-action: manipulation;
+      touch-action: pan-y;
     }
     /* Underlay canvas: dopo remove splash, qualsiasi peek DOM = beige app. */
     #liana-canvas-underlay {
@@ -144,18 +142,12 @@
       background-color: #C7B299;
       pointer-events: none;
     }
-    /* Canvas Flutter opaco + pin: non traspare Capri; non scorre col documento. */
-    flutter-view, .flt-glass-pane, flt-glass-pane {
-      position: fixed !important;
-      inset: 0 !important;
-      width: 100% !important;
-      height: 100% !important;
-      z-index: 1;
-      overflow: hidden;
-      overscroll-behavior: none;
-      overscroll-behavior-y: none;
+    /* Canvas Flutter opaco: durante drawer/transizioni non traspare Capri.
+       K.9: MAI layout-forzare flt-glass-pane (position/inset/size/overflow/z-index).
+       Su Safari Mac quel pin espande glass a overlay full-screen, ruba il focus
+       da input.flt-text-editing dopo TextField.focus → keydown sì, input no. */
+    flutter-view {
       background-color: #C7B299;
-      touch-action: manipulation;
     }
     /* RELEASE.IOS-SENTINEL: Navy solo sotto le icone status (PWA iOS).
        Non ripetere i 47px di inset Flutter: sulla Welcome la foto non deve
@@ -386,17 +378,197 @@
   </script>
 
   <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
+    K.7D.3 A/B diagnostica (opt-in via query, no-op in assenza):
+    - ?k7d_sem=off → impedisce/ spegne semantics (esperimento B, non definitivo)
+    - ?k7d_css=desktop → su desktop (non iOS/Android UA) rimuove pin position:fixed
+    - ?k7d=1 → timeline probe (nessun valore digitato)
   -->
-  <script
-    src="flutter_bootstrap.js"
-    async
-    onload="window.__lianaStartupPush && window.__lianaStartupPush('FLUTTER_BOOTSTRAP_JS_LOADED')"
-  ></script>
+  <script>
+    (function () {
+      try {
+        var q = location.search || '';
+        var wantSemOff = /[?&]k7d_sem=off(?:&|$)/.test(q);
+        var wantCssDesktop = /[?&]k7d_css=desktop(?:&|$)/.test(q);
+        var ua = navigator.userAgent || '';
+        var isMobileUa =
+          /iPhone|iPad|iPod|Android/i.test(ua) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+        if (wantCssDesktop && !isMobileUa) {
+          var st = document.createElement('style');
+          st.id = 'k7d-css-desktop';
+          st.textContent =
+            'html, body { position: static !important; overflow: auto !important; height: auto !important; }' +
+            /* K.9: non toccare flt-glass-pane — vedi CSS principale. */
+            'flutter-view { position: absolute !important; inset: 0 !important; height: 100% !important; }';
+          document.documentElement.appendChild(st);
+          console.info('[K7D] css=desktop applied (static html/body)');
+        }
+
+        if (wantSemOff) {
+          function killSemantics() {
+            try {
+              var ph = document.querySelector('flt-semantics-placeholder');
+              if (ph) ph.remove();
+              var host = document.querySelector('flt-semantics-host');
+              if (host) host.setAttribute('aria-hidden', 'true');
+              document.querySelectorAll('flt-semantics').forEach(function (n) {
+                n.style.pointerEvents = 'none';
+              });
+            } catch (_) {}
+          }
+          killSemantics();
+          var mo = new MutationObserver(function () {
+            killSemantics();
+          });
+          mo.observe(document.documentElement, { childList: true, subtree: true });
+          window.__k7dSemOff = true;
+          console.info('[K7D] sem=off observer active (diagnostic B)');
+        }
+
+        if (!/[?&]k7d=1(?:&|$)/.test(q)) return;
+        var t0 = performance.now();
+        var log = [];
+        function push(ev, extra) {
+          var row = { t: Math.round(performance.now() - t0), ev: String(ev) };
+          if (extra) {
+            for (var k in extra) {
+              if (Object.prototype.hasOwnProperty.call(extra, k)) row[k] = extra[k];
+            }
+          }
+          log.push(row);
+          if (log.length > 400) log.shift();
+        }
+        push('probe_start');
+        push('boot', {
+          ready: document.readyState,
+          splash: !!document.getElementById('liana-splash'),
+          flutter: !!document.querySelector('flutter-view'),
+        });
+        ['pointerdown', 'mousedown', 'keydown', 'keyup', 'beforeinput', 'input', 'focusin', 'focusout'].forEach(function (type) {
+          window.addEventListener(
+            type,
+            function (e) {
+              var tag = (e.target && e.target.tagName) || '';
+              var key = type.indexOf('key') === 0 ? e.key : undefined;
+              var safeKey =
+                key && (key.length > 1 || key === ' ') ? key : key ? 'char' : undefined;
+              push(type, {
+                tag: tag,
+                key: safeKey,
+                inputType: e.inputType || undefined,
+                activeTag: document.activeElement && document.activeElement.tagName,
+                activeType: document.activeElement && document.activeElement.type,
+              });
+            },
+            true
+          );
+        });
+        var longtasks = 0;
+        try {
+          var obs = new PerformanceObserver(function (list) {
+            list.getEntries().forEach(function (e) {
+              if (e.duration >= 50) {
+                longtasks++;
+                push('longtask', { dur: Math.round(e.duration), start: Math.round(e.startTime) });
+              }
+            });
+          });
+          obs.observe({ entryTypes: ['longtask'] });
+        } catch (_) {}
+        if (navigator.serviceWorker) {
+          navigator.serviceWorker.getRegistrations().then(function (rs) {
+            push('sw_regs', {
+              n: rs.length,
+              controlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
+            });
+          });
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            push('sw_controllerchange');
+          });
+        }
+        var marks = [0, 5, 10, 20, 30, 45, 60, 90];
+        marks.forEach(function (sec) {
+          setTimeout(function () {
+            var inputs = Array.prototype.slice
+              .call(document.querySelectorAll('input'))
+              .map(function (i) {
+                return {
+                  type: i.type,
+                  inputmode: i.getAttribute('inputmode'),
+                  ac: i.autocomplete || i.getAttribute('autocomplete'),
+                };
+              });
+            push('sample_' + sec + 's', {
+              splash: !!document.getElementById('liana-splash'),
+              glass: !!document.querySelector('flt-glass-pane'),
+              semantics: !!document.querySelector('flt-semantics'),
+              inputs: inputs.length,
+              inputAttrs: inputs,
+              longtasks: longtasks,
+              keyEvents: log.filter(function (x) {
+                return x.ev === 'keydown' || x.ev === 'keyup';
+              }).length,
+              pointerEvents: log.filter(function (x) {
+                return x.ev === 'pointerdown' || x.ev === 'mousedown';
+              }).length,
+              pending: performance.getEntriesByType
+                ? performance.getEntriesByType('resource').filter(function (r) {
+                    return r.responseEnd === 0;
+                  }).length
+                : undefined,
+              startup: (window.__lianaStartupEvents || []).map(function (e) {
+                return { t: e.t, label: e.label };
+              }),
+            });
+          }, sec * 1000);
+        });
+        window.__k7dTimeline = {
+          dump: function () {
+            return {
+              log: log.slice(),
+              startup: (window.__lianaStartupEvents || []).slice(),
+              longtasks: longtasks,
+              now: Math.round(performance.now() - t0),
+            };
+          },
+        };
+        console.info('[K7D] timeline probe active — dump with copy(__k7dTimeline.dump())');
+      } catch (_) {}
+    })();
+  </script>
+
+  <!--
+    K.7D.5: bootstrap senza Service Worker.
+    Il SW generato da Flutter (pwa-strategy none) a ogni activate faceva
+    unregister + client.navigate → reload a freddo. Su desktop Mac questo
+    coincide con blocco digitazione ~60s (poi ok); su iPhone non si vede.
+    https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script>
+    (function () {
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (r) {
+              try {
+                r.unregister();
+              } catch (_) {}
+            });
+          });
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <script>
+    {{flutter_js}}
+    {{flutter_build_config}}
+    if (window.__lianaStartupPush) {
+      window.__lianaStartupPush('FLUTTER_BOOTSTRAP_INLINE');
+    }
+    _flutter.loader.load({
+      // Nessun serviceWorkerSettings: non registrare flutter_service_worker.js.
+    });
+  </script>
 </body>
 </html>
