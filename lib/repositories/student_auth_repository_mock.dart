@@ -45,8 +45,7 @@ class StudentAuthRepositoryMock implements StudentAuthRepository {
       registrationStatus: StudentRegistrationStatus.pending,
       onboardingStatus: StudentOnboardingStatus.pendingReview,
       linkedAuthUserId: null,
-      internalNotes:
-          'Iscrizione da app mobile (ambiente demo / in attesa conferma segreteria).',
+      internalNotes: 'Iscrizione da app mobile (ambiente demo / in attesa conferma segreteria).',
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
@@ -94,8 +93,9 @@ class StudentAuthRepositoryMock implements StudentAuthRepository {
   }
 
   @override
-  Future<void> restoreSessionIfAvailable() async {
+  Future<bool?> restoreSessionIfAvailable() async {
     // Nessuna persistenza: stato solo in RAM.
+    return null;
   }
 
   @override

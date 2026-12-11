@@ -28,7 +28,7 @@ class StudentAuthRepositoryUnavailable implements StudentAuthRepository {
   }
 
   @override
-  Future<void> restoreSessionIfAvailable() async {}
+  Future<bool?> restoreSessionIfAvailable() async => null;
 
   @override
   Future<void> signOut() async {}

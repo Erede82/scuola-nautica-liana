@@ -220,28 +220,30 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
   }
 
   @override
-  Future<void> restoreSessionIfAvailable() async {
+  Future<bool?> restoreSessionIfAvailable() async {
     if (!SupabaseConfig.isConfigured) {
-      return;
+      return null;
     }
     try {
       final user = _client.auth.currentUser;
       if (user == null) {
         clearStudentSession();
-        return;
+        return null;
       }
       final session = await _hydrateFromCurrentAuth();
       if (session != null) {
         applyStudentSession(session);
         await syncStudyAccessFromSupabaseForStudent(session.studentId);
-      } else {
-        // Nessuna riga students: profilo assente (non è un glitch di rete).
-        clearStudentSession();
+        return true;
       }
+      // Nessuna riga students: assenza confermata (non è un glitch di rete).
+      clearStudentSession();
+      return false;
     } catch (e, st) {
-      // Standby/PWA/rete: non distruggere un profilo già valido né forzare
-      // un percorso di logout nel gate (JWT presente + studentSession null).
+      // Standby/PWA/rete: non distruggere un profilo già valido né segnalare
+      // un'assenza. Il gate non deve fare logout su questo esito.
       debugPrint('[AUTH session] restoreSessionIfAvailable FAILED: $e\n$st');
+      return null;
     }
   }
 

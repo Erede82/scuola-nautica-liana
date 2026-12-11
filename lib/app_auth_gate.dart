@@ -25,10 +25,7 @@ import 'widgets/welcome_asset_hints.dart';
 /// Root dell’app: Welcome se non autenticato, altrimenti Home o Admin.
 /// Dopo login/registrazione le pagine fanno solo `Navigator.pop` e questo widget si aggiorna.
 class AppAuthGate extends StatefulWidget {
-  const AppAuthGate({
-    super.key,
-    @visibleForTesting this.heroWarmupOverride,
-  });
+  const AppAuthGate({super.key, @visibleForTesting this.heroWarmupOverride});
 
   /// FRONT.8 test hook: bypassa [precacheImage] (fake-async / VM).
   @visibleForTesting
@@ -213,13 +210,19 @@ class _AppAuthGateState extends State<AppAuthGate> {
         setState(() {});
         return;
       }
-      if (hasStudent || hasStaff || privileged || ok) {
+      if (hasStudent || hasStaff || privileged) {
         setState(() {
           _profileRecoveryExhausted = false;
         });
         return;
       }
-      // Solo dopo recovery esaurito: nessun profilo per questo JWT.
+      if (ok) {
+        // JWT presente ma la lettura non ha confermato l'assenza (rete).
+        // Non fare logout e non rilanciare il recupero a ogni frame.
+        await Future<void>.delayed(StudentSessionResume.retryDelay);
+        return;
+      }
+      // Assenza confermata: niente studente, niente staff. Logout verso Welcome.
       debugPrint(
         '[AUTH gate] recovery esaurita: logout (nessun profilo studente/staff)',
       );
@@ -243,10 +246,7 @@ class _AppAuthGateState extends State<AppAuthGate> {
             SizedBox(height: 16),
             Text(
               'Ripristino accesso…',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
             SizedBox(height: 6),
             Text(
