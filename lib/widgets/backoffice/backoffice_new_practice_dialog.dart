@@ -128,61 +128,84 @@ Future<void> showAppAccessCredentialsDialog(
   BuildContext context,
   StudentAppAccessCredentials credentials,
 ) async {
+  final isInvite =
+      credentials.deliveryMode == StudentAppAccessDeliveryMode.emailInvite;
   await showUpdateProtectedDialog<void>(
     context: context,
     builder: (ctx) {
       Future<void> copyToClipboard() async {
-        final text =
-            'Email: ${credentials.email}\n'
-            'Password temporanea: ${credentials.temporaryPassword}';
+        final text = isInvite
+            ? 'Email: ${credentials.email}\n'
+                'È stata inviata un’email per impostare la password.'
+            : 'Email: ${credentials.email}\n'
+                'Password temporanea: ${credentials.temporaryPassword}';
         await Clipboard.setData(ClipboardData(text: text));
         if (!ctx.mounted) return;
         ScaffoldMessenger.of(ctx).showSnackBar(
-          const SnackBar(
-            content: Text('Credenziali copiate negli appunti.'),
+          SnackBar(
+            content: Text(
+              isInvite
+                  ? 'Email copiata negli appunti.'
+                  : 'Credenziali copiate negli appunti.',
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
 
       return AlertDialog(
-        title: const Text('Accesso app creato'),
+        title: Text(
+          isInvite ? 'Invito accesso app inviato' : 'Accesso app creato',
+        ),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               SelectableText('Email: ${credentials.email}'),
-              const SizedBox(height: 10),
-              SelectableText(
-                'Password temporanea: ${credentials.temporaryPassword}',
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Accedi all’app studente con questa email (tutto minuscolo) e questa password. '
-                'Se il messaggio è «Email o password non corrette», verifica di aver copiato '
-                'esattamente quanto riportato qui, senza spazi in più.',
-                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                  color: AppVisual.inkMuted,
-                  height: 1.35,
+              if (isInvite) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'È stata inviata un’email all’allievo per attivare l’account '
+                  'e impostare una password personale. '
+                  'Nessuna password è stata comunicata in chiaro.',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: AppVisual.inkMuted,
+                    height: 1.35,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Copia queste credenziali e comunicale all’allievo. '
-                'La password non sarà più visibile dopo la chiusura.',
-                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                  color: AppVisual.inkMuted,
-                  height: 1.35,
+              ] else ...[
+                const SizedBox(height: 10),
+                SelectableText(
+                  'Password temporanea: ${credentials.temporaryPassword}',
                 ),
-              ),
+                const SizedBox(height: 14),
+                Text(
+                  'Accedi all’app studente con questa email (tutto minuscolo) e questa password. '
+                  'Se il messaggio è «Email o password non corrette», verifica di aver copiato '
+                  'esattamente quanto riportato qui, senza spazi in più.',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: AppVisual.inkMuted,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Copia queste credenziali e comunicale all’allievo. '
+                  'La password non sarà più visibile dopo la chiusura e non viene inviata via email.',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: AppVisual.inkMuted,
+                    height: 1.35,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => copyToClipboard(),
-            child: const Text('Copia credenziali'),
+            child: Text(isInvite ? 'Copia email' : 'Copia credenziali'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -364,6 +387,8 @@ class _BackofficeNewPracticeDialogBodyState
   PracticeRegistryConfirmationStatus _registryConfirmationStatus =
       PracticeRegistryConfirmationStatus.provvisorio;
   bool _createAppAccess = false;
+  StudentAppAccessDeliveryMode _appAccessDeliveryMode =
+      StudentAppAccessDeliveryMode.emailInvite;
   bool _busy = false;
   bool _obscurePassword = true;
   /// Errore salvataggio/validazione visibile dentro il dialog (non solo snackbar).
@@ -965,14 +990,21 @@ class _BackofficeNewPracticeDialogBodyState
         }
 
         if (_createAppAccess) {
-          final draft = _passwordTempCtrl.text.trim();
-          final temporaryPassword = draft.length >= 8
-              ? draft
-              : generateReadableAppAccessPassword();
           try {
+            final String? temporaryPassword;
+            if (_appAccessDeliveryMode ==
+                StudentAppAccessDeliveryMode.temporaryPassword) {
+              final draft = _passwordTempCtrl.text.trim();
+              temporaryPassword = draft.length >= 8
+                  ? draft
+                  : generateReadableAppAccessPassword();
+            } else {
+              temporaryPassword = null;
+            }
             final creds = await widget.repository.createStudentAppAccess(
               studentId: outcome.profile.id,
               email: _emailAppCtrl.text.trim(),
+              deliveryMode: _appAccessDeliveryMode,
               temporaryPassword: temporaryPassword,
             );
             if (mounted) {
@@ -2145,6 +2177,8 @@ class _BackofficeNewPracticeDialogBodyState
                           _createAppAccess = v ?? false;
                           if (!_createAppAccess) {
                             _passwordTempCtrl.clear();
+                            _appAccessDeliveryMode =
+                                StudentAppAccessDeliveryMode.emailInvite;
                           }
                         }),
                   title: const Text('Crea accesso app per l’allievo'),
@@ -2168,48 +2202,91 @@ class _BackofficeNewPracticeDialogBodyState
                 ),
               ),
               if (_createAppAccess) ...[
-                const SizedBox(height: 12),
-                _labeledField(
-                  'Password temporanea (min. 8 caratteri, o lascia vuoto per generarla)',
-                  child: TextField(
-                    controller: _passwordTempCtrl,
-                    enabled: !_busy,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      hintText: 'Almeno 8 caratteri',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        tooltip: _obscurePassword ? 'Mostra' : 'Nascondi',
-                        onPressed: _busy
-                            ? null
-                            : () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_rounded
-                              : Icons.visibility_off_rounded,
+                const SizedBox(height: 8),
+                RadioListTile<StudentAppAccessDeliveryMode>(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: StudentAppAccessDeliveryMode.emailInvite,
+                  groupValue: _appAccessDeliveryMode,
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() {
+                          _appAccessDeliveryMode =
+                              v ?? StudentAppAccessDeliveryMode.emailInvite;
+                          if (_appAccessDeliveryMode ==
+                              StudentAppAccessDeliveryMode.emailInvite) {
+                            _passwordTempCtrl.clear();
+                          }
+                        }),
+                  title: const Text(
+                    'Invia email per impostare la password (consigliato)',
+                  ),
+                  subtitle: const Text(
+                    'Nessuna password in chiaro. Usa il template Auth esistente.',
+                  ),
+                ),
+                RadioListTile<StudentAppAccessDeliveryMode>(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: StudentAppAccessDeliveryMode.temporaryPassword,
+                  groupValue: _appAccessDeliveryMode,
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() {
+                          _appAccessDeliveryMode =
+                              v ??
+                              StudentAppAccessDeliveryMode.temporaryPassword;
+                        }),
+                  title: const Text('Genera password temporanea (alternativa)'),
+                  subtitle: const Text(
+                    'Mostrata a schermo dopo la creazione; non inviata via email.',
+                  ),
+                ),
+                if (_appAccessDeliveryMode ==
+                    StudentAppAccessDeliveryMode.temporaryPassword) ...[
+                  const SizedBox(height: 8),
+                  _labeledField(
+                    'Password temporanea (min. 8 caratteri, o lascia vuoto per generarla)',
+                    child: TextField(
+                      controller: _passwordTempCtrl,
+                      enabled: !_busy,
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
+                        hintText: 'Almeno 8 caratteri',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          tooltip: _obscurePassword ? 'Mostra' : 'Nascondi',
+                          onPressed: _busy
+                              ? null
+                              : () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_rounded
+                                : Icons.visibility_off_rounded,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            setState(() {
-                              _passwordTempCtrl.text =
-                                  generateReadableAppAccessPassword();
-                            });
-                          },
-                    icon: const Icon(Icons.key_rounded, size: 20),
-                    label: const Text('Genera password'),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              setState(() {
+                                _passwordTempCtrl.text =
+                                    generateReadableAppAccessPassword();
+                              });
+                            },
+                      icon: const Icon(Icons.key_rounded, size: 20),
+                      label: const Text('Genera password'),
+                    ),
                   ),
-                ),
+                ],
               ],
             ],
             ),

@@ -112,11 +112,26 @@ abstract class BackofficeRepository {
   });
 
   /// Crea utente Auth lato server (Edge Function) e collega `students.user_id` via RPC.
-  /// La password non viene mai persistita dal client oltre a questo trasporto in memoria.
+  ///
+  /// Default: [StudentAppAccessDeliveryMode.emailInvite] (nessuna password in chiaro).
+  /// Con [StudentAppAccessDeliveryMode.temporaryPassword] la password resta solo
+  /// in memoria HTTP; non viene mai inviata via email.
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
+  });
+
+  /// Reinvia email di attivazione (invito/confirm) per allievo già collegato.
+  Future<StudentAuthEmailResult> resendStudentActivationEmail({
+    required StudentId studentId,
+  });
+
+  /// Invia email di recupero password Auth per allievo già collegato.
+  Future<StudentAuthEmailResult> sendStudentRecoveryEmail({
+    required StudentId studentId,
   });
 
   /// Aggiorna cellulare allievo (E.164 + ISO2). Policy staff esistenti.

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/auth_password_setup.dart';
+
 /// Configurazione Supabase da `--dart-define` (CI / release) o valori vuoti in dev senza backend.
 ///
 /// Esempio locale:
@@ -41,6 +43,27 @@ abstract final class SupabaseConfig {
       return custom.trim();
     }
     return 'it.scuolanauticaliana.app://login-callback';
+  }
+
+  /// Redirect recovery/invito password: origin corrente + `?liana_auth=password_setup`.
+  static String get passwordSetupRedirectUrl {
+    if (kIsWeb) {
+      return buildPasswordSetupRedirectUrl(origin: Uri.base.origin);
+    }
+    const custom = String.fromEnvironment(
+      'SUPABASE_PASSWORD_SETUP_REDIRECT',
+      defaultValue: '',
+    );
+    if (custom.trim().isNotEmpty) {
+      return custom.trim();
+    }
+    // Gate email staging/RC: redirect fisso su app-rc (mai prod/nautica da qui).
+    return kRcPasswordSetupRedirectUrl;
+  }
+
+  /// Helper testabile / Edge: stesso marker su un origin scelto.
+  static String passwordSetupRedirectUrlForOrigin(String origin) {
+    return buildPasswordSetupRedirectUrl(origin: origin);
   }
 
   /// Fallback non-web quando `CHECKOUT_REDIRECT_ORIGIN` non è valorizzato.

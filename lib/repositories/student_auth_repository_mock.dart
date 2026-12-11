@@ -110,6 +110,11 @@ class StudentAuthRepositoryMock implements StudentAuthRepository {
   }
 
   @override
+  Future<String?> updatePassword({required String newPassword}) async {
+    return 'Aggiornamento password non disponibile nel repository mock.';
+  }
+
+  @override
   Future<void> signInWithGoogle() async {
     throw UnsupportedError('Google OAuth non disponibile nel repository mock.');
   }

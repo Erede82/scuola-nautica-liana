@@ -69,13 +69,17 @@ class _EditStudentAnagraficaDialogState
   InternationalPhoneValue? _phoneValue;
   bool _busy = false;
   bool _creatingAccess = false;
+  bool _sendingAuthEmail = false;
   String? _error;
   late final bool _ambiguousInitialPhone;
   late bool _hasLinkedAuth;
   late String? _linkedAuthEmail;
   bool _obscureAppPassword = true;
+  StudentAppAccessDeliveryMode _appAccessDeliveryMode =
+      StudentAppAccessDeliveryMode.emailInvite;
 
-  bool get _interactionLocked => _busy || _creatingAccess;
+  bool get _interactionLocked =>
+      _busy || _creatingAccess || _sendingAuthEmail;
 
   @override
   void initState() {
@@ -234,18 +238,22 @@ class _EditStudentAnagraficaDialogState
       return;
     }
 
-    var password = _appPasswordCtrl.text.trim();
-    if (password.isEmpty) {
-      password = generateReadableAppAccessPassword();
-      _appPasswordCtrl.text = password;
-    }
-    if (password.length < 8) {
-      setState(
-        () => _error =
-            'La password iniziale deve avere almeno 8 caratteri '
-            '(oppure usa «Genera password»).',
-      );
-      return;
+    String? password;
+    if (_appAccessDeliveryMode ==
+        StudentAppAccessDeliveryMode.temporaryPassword) {
+      password = _appPasswordCtrl.text.trim();
+      if (password.isEmpty) {
+        password = generateReadableAppAccessPassword();
+        _appPasswordCtrl.text = password;
+      }
+      if (password.length < 8) {
+        setState(
+          () => _error =
+              'La password iniziale deve avere almeno 8 caratteri '
+              '(oppure usa «Genera password»).',
+        );
+        return;
+      }
     }
 
     setState(() {
@@ -258,6 +266,7 @@ class _EditStudentAnagraficaDialogState
         () => widget.repository.createStudentAppAccess(
           studentId: widget.profile.id,
           email: _appEmailCtrl.text.trim(),
+          deliveryMode: _appAccessDeliveryMode,
           temporaryPassword: password,
         ),
       );
@@ -290,6 +299,46 @@ class _EditStudentAnagraficaDialogState
     }
   }
 
+  Future<void> _sendAuthEmail({required bool recovery}) async {
+    FocusScope.of(context).unfocus();
+    if (_interactionLocked || !_hasLinkedAuth || _sendingAuthEmail) return;
+    setState(() {
+      _sendingAuthEmail = true;
+      _error = null;
+    });
+    try {
+      final result = await runUpdateProtectedMutation(
+        () => recovery
+            ? widget.repository.sendStudentRecoveryEmail(
+                studentId: widget.profile.id,
+              )
+            : widget.repository.resendStudentActivationEmail(
+                studentId: widget.profile.id,
+              ),
+      );
+      if (!mounted) return;
+      setState(() => _sendingAuthEmail = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            recovery
+                ? 'Email di recupero inviata a ${result.email}.'
+                : 'Email di attivazione inviata a ${result.email}.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final detail = e is StateError ? e.message.trim() : '';
+      setState(() {
+        _sendingAuthEmail = false;
+        _error = detail.isEmpty
+            ? 'Invio email non riuscito. Riprova tra poco.'
+            : detail;
+      });
+    }
+  }
   Widget _sectionTitle(String label, TextTheme textTheme) {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 8),
@@ -366,11 +415,44 @@ class _EditStudentAnagraficaDialogState
                 const SizedBox(height: 6),
                 Text(
                   'Non è possibile creare un secondo account da qui. '
-                  'La password non è recuperabile dalla Scheda 360.',
+                  'Usa i pulsanti sotto per reinviare attivazione o recupero.',
                   style: textTheme.bodySmall?.copyWith(
                     color: AppVisual.inkMuted,
                     height: 1.35,
                   ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey(
+                        'edit-anagrafica-resend-activation',
+                      ),
+                      onPressed: _interactionLocked
+                          ? null
+                          : () => _sendAuthEmail(recovery: false),
+                      icon: _sendingAuthEmail
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.mark_email_unread_outlined, size: 18),
+                      label: const Text('Reinvia email di attivazione'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey(
+                        'edit-anagrafica-send-recovery',
+                      ),
+                      onPressed: _interactionLocked
+                          ? null
+                          : () => _sendAuthEmail(recovery: true),
+                      icon: const Icon(Icons.lock_reset_rounded, size: 18),
+                      label: const Text('Invia email recupero password'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -378,7 +460,8 @@ class _EditStudentAnagraficaDialogState
         ] else ...[
           Text(
             'Crea le credenziali Auth per questo allievo (senza signUp dal client). '
-            'La password non viene salvata in anagrafica.',
+            'Per default si invia un’email di attivazione; la password non viene '
+            'mai inviata in chiaro.',
             style: textTheme.bodySmall?.copyWith(
               color: AppVisual.inkMuted,
               height: 1.35,
@@ -399,52 +482,85 @@ class _EditStudentAnagraficaDialogState
               ),
             ),
           ),
-          _field(
-            label: 'Password iniziale *',
-            child: TextField(
-              key: const ValueKey('edit-anagrafica-app-password'),
-              controller: _appPasswordCtrl,
-              enabled: !_interactionLocked,
-              obscureText: _obscureAppPassword,
-              decoration: InputDecoration(
-                border: const OutlineInputBorder(),
-                isDense: true,
-                hintText: 'Almeno 8 caratteri',
-                suffixIcon: IconButton(
-                  key: const ValueKey('edit-anagrafica-app-password-toggle'),
-                  tooltip: _obscureAppPassword ? 'Mostra' : 'Nascondi',
-                  onPressed: _interactionLocked
-                      ? null
-                      : () => setState(
-                          () => _obscureAppPassword = !_obscureAppPassword,
-                        ),
-                  icon: Icon(
-                    _obscureAppPassword
-                        ? Icons.visibility_rounded
-                        : Icons.visibility_off_rounded,
+          RadioListTile<StudentAppAccessDeliveryMode>(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: StudentAppAccessDeliveryMode.emailInvite,
+            groupValue: _appAccessDeliveryMode,
+            onChanged: _interactionLocked
+                ? null
+                : (v) => setState(() {
+                    _appAccessDeliveryMode =
+                        v ?? StudentAppAccessDeliveryMode.emailInvite;
+                    if (_appAccessDeliveryMode ==
+                        StudentAppAccessDeliveryMode.emailInvite) {
+                      _appPasswordCtrl.clear();
+                    }
+                  }),
+            title: const Text('Invia email per impostare la password'),
+          ),
+          RadioListTile<StudentAppAccessDeliveryMode>(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: StudentAppAccessDeliveryMode.temporaryPassword,
+            groupValue: _appAccessDeliveryMode,
+            onChanged: _interactionLocked
+                ? null
+                : (v) => setState(() {
+                    _appAccessDeliveryMode =
+                        v ?? StudentAppAccessDeliveryMode.temporaryPassword;
+                  }),
+            title: const Text('Password temporanea (alternativa)'),
+          ),
+          if (_appAccessDeliveryMode ==
+              StudentAppAccessDeliveryMode.temporaryPassword) ...[
+            _field(
+              label: 'Password iniziale *',
+              child: TextField(
+                key: const ValueKey('edit-anagrafica-app-password'),
+                controller: _appPasswordCtrl,
+                enabled: !_interactionLocked,
+                obscureText: _obscureAppPassword,
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  hintText: 'Almeno 8 caratteri',
+                  suffixIcon: IconButton(
+                    key: const ValueKey('edit-anagrafica-app-password-toggle'),
+                    tooltip: _obscureAppPassword ? 'Mostra' : 'Nascondi',
+                    onPressed: _interactionLocked
+                        ? null
+                        : () => setState(
+                            () => _obscureAppPassword = !_obscureAppPassword,
+                          ),
+                    icon: Icon(
+                      _obscureAppPassword
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const ValueKey('edit-anagrafica-app-generate-password'),
-              onPressed: _interactionLocked
-                  ? null
-                  : () {
-                      setState(() {
-                        _appPasswordCtrl.text =
-                            generateReadableAppAccessPassword();
-                        _obscureAppPassword = false;
-                      });
-                    },
-              icon: const Icon(Icons.password_rounded, size: 18),
-              label: const Text('Genera password'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('edit-anagrafica-app-generate-password'),
+                onPressed: _interactionLocked
+                    ? null
+                    : () {
+                        setState(() {
+                          _appPasswordCtrl.text =
+                              generateReadableAppAccessPassword();
+                          _obscureAppPassword = false;
+                        });
+                      },
+                icon: const Icon(Icons.password_rounded, size: 18),
+                label: const Text('Genera password'),
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
+          ],
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.tonalIcon(
@@ -457,7 +573,14 @@ class _EditStudentAnagraficaDialogState
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.vpn_key_rounded, size: 18),
-              label: Text(_creatingAccess ? 'Creazione…' : 'Crea accesso app'),
+              label: Text(
+                _creatingAccess
+                    ? 'Creazione…'
+                    : (_appAccessDeliveryMode ==
+                              StudentAppAccessDeliveryMode.emailInvite
+                          ? 'Crea accesso e invia email'
+                          : 'Crea accesso app'),
+              ),
             ),
           ),
         ],

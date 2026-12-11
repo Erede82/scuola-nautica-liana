@@ -25,6 +25,10 @@ abstract class StudentAuthRepository {
   /// Esito: `null` = richiesta accettata; altrimenti messaggio errore da mostrare.
   Future<String?> requestPasswordReset({required String email});
 
+  /// Imposta nuova password dopo link recovery/invito (sessione recovery richiesta).
+  /// Esito: `null` = ok; altrimenti messaggio errore.
+  Future<String?> updatePassword({required String newPassword});
+
   /// OAuth Google (solo Supabase). Su mobile apre il browser; la sessione arriva al ritorno.
   Future<void> signInWithGoogle();
 }

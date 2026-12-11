@@ -1,4 +1,4 @@
-// create-student-app-access — PATCH 5B1 / 5B1-bis
+// create-student-app-access — GATE K.12B.4
 // Deploy: supabase functions deploy create-student-app-access --no-verify-jwt
 // Dettagli: docs/STUDENT_APP_ACCESS_BACKOFFICE.md
 
@@ -10,10 +10,16 @@ const corsHeaders: Record<string, string> = {
     "authorization, x-client-info, apikey, content-type",
 };
 
+type DeliveryMode = "email_invite" | "temporary_password";
+
 type Body = {
   studentId?: string;
   email?: string;
   password?: string;
+  /** Default: email_invite (segreteria invia link impostazione password). */
+  deliveryMode?: DeliveryMode;
+  /** Redirect Auth (es. …/?liana_auth=password_setup). */
+  redirectTo?: string;
 };
 
 const STAFF_ROLES = new Set(["school_admin", "staff", "admin"]);
@@ -34,7 +40,6 @@ function generateTemporaryPassword(): string {
   const core = Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join(
     "",
   );
-  // Requisiti tipici password: mix (lettere + numero + simbolo)
   return `Tmp${core}Aa1`;
 }
 
@@ -48,6 +53,72 @@ function normalizeEmailInput(raw: string | undefined): string | null {
   const domain = s.slice(at + 1);
   if (!local.length || !domain.includes(".")) return null;
   return s;
+}
+
+function normalizeDeliveryMode(raw: unknown): DeliveryMode {
+  if (raw === "temporary_password") return "temporary_password";
+  return "email_invite";
+}
+
+/** Staging/RC: solo app-rc (+ marker password_setup). Mai prod/nautica da questo gate. */
+const DEFAULT_RC_REDIRECT =
+  "https://app-rc.autoscuolaliana.it/?liana_auth=password_setup";
+
+function sanitizeRedirectTo(raw: string | undefined): string {
+  const s = (raw ?? "").trim();
+  if (!s) return DEFAULT_RC_REDIRECT;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:") return DEFAULT_RC_REDIRECT;
+    if (u.hostname !== "app-rc.autoscuolaliana.it") return DEFAULT_RC_REDIRECT;
+    return u.toString();
+  } catch {
+    return DEFAULT_RC_REDIRECT;
+  }
+}
+
+async function findAuthUserIdByEmail(
+  // deno-lint-ignore no-explicit-any
+  supabaseAdmin: any,
+  email: string,
+): Promise<string | null> {
+  // generateLink recovery non invia email; fallisce se l'utente non esiste.
+  const { data, error } = await supabaseAdmin.auth.admin.generateLink({
+    type: "recovery",
+    email,
+  });
+  if (error) {
+    const msg = (error.message ?? "").toLowerCase();
+    if (
+      msg.includes("not found") ||
+      msg.includes("unable to find") ||
+      msg.includes("user not found")
+    ) {
+      return null;
+    }
+    // Errore ambiguo: non bloccare la creazione (invite/create faranno da gate).
+    console.error("findAuthUserIdByEmail generateLink:", error);
+    return null;
+  }
+  const id = data?.user?.id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+async function studentLinkedToAuthUser(
+  // deno-lint-ignore no-explicit-any
+  supabaseAdmin: any,
+  userId: string,
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from("students")
+    .select("id")
+    .or(`user_id.eq.${userId},auth_user_id.eq.${userId}`)
+    .limit(1);
+  if (error) {
+    console.error("studentLinkedToAuthUser:", error);
+    return true; // fail-closed: non cancellare
+  }
+  return Array.isArray(data) && data.length > 0;
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -117,6 +188,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const studentId = body.studentId?.trim();
   const emailNormalized = normalizeEmailInput(body.email);
+  const deliveryMode = normalizeDeliveryMode(body.deliveryMode);
+  const redirectTo = sanitizeRedirectTo(body.redirectTo);
 
   if (!studentId) {
     return jsonResponse({ success: false, error: "studentId is required" }, 400);
@@ -128,11 +201,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  const temporaryPassword =
-    body.password && body.password.length >= 8
-      ? body.password
-      : generateTemporaryPassword();
-
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
@@ -140,27 +208,110 @@ Deno.serve(async (req: Request): Promise<Response> => {
     },
   });
 
-  const { data: created, error: createError } = await supabaseAdmin.auth.admin
-    .createUser({
-      email: emailNormalized,
-      password: temporaryPassword,
-      email_confirm: true,
-    });
+  // Anti-duplicato anagrafica: già collegata → stop.
+  const { data: studentRow, error: studentErr } = await supabaseAdmin
+    .from("students")
+    .select("id, user_id, auth_user_id, email")
+    .eq("id", studentId)
+    .maybeSingle();
 
-  if (createError || !created?.user?.id) {
-    console.error("admin.createUser:", createError);
+  if (studentErr) {
+    console.error("students lookup:", studentErr);
+    return jsonResponse({ success: false, error: "Student lookup failed" }, 500);
+  }
+  if (!studentRow) {
+    return jsonResponse({ success: false, error: "Student not found" }, 404);
+  }
+  const linkedId =
+    (typeof studentRow.user_id === "string" && studentRow.user_id.trim()) ||
+    (typeof studentRow.auth_user_id === "string" &&
+      studentRow.auth_user_id.trim()) ||
+    "";
+  if (linkedId) {
+    return jsonResponse(
+      {
+        success: false,
+        error: "Questa anagrafica ha già un accesso app attivo.",
+      },
+      409,
+    );
+  }
+
+  // Anti-duplicato Auth: email già registrata → stop senza delete/unlink collaterali.
+  const existingAuth = await findAuthUserIdByEmail(
+    supabaseAdmin,
+    emailNormalized,
+  );
+  if (existingAuth) {
     return jsonResponse(
       {
         success: false,
         error:
-          createError?.message ??
-          "Unable to create auth user (email may already exist)",
+          "Questa email è già registrata per un altro account. Usa un indirizzo diverso.",
+        emailSent: false,
       },
-      400,
+      409,
     );
   }
 
-  const newUserId = created.user.id;
+  let newUserId: string;
+  let temporaryPassword: string | undefined;
+  let emailSent = false;
+  let createdInThisRequest = false;
+
+  if (deliveryMode === "email_invite") {
+    const { data: invited, error: inviteError } = await supabaseAdmin.auth.admin
+      .inviteUserByEmail(emailNormalized, {
+        redirectTo,
+      });
+
+    if (inviteError || !invited?.user?.id) {
+      console.error("admin.inviteUserByEmail:", inviteError);
+      return jsonResponse(
+        {
+          success: false,
+          error:
+            inviteError?.message ??
+            "Invito non inviato (email già esistente o SMTP non configurato)",
+          emailSent: false,
+        },
+        400,
+      );
+    }
+
+    newUserId = invited.user.id;
+    createdInThisRequest = true;
+    emailSent = true;
+  } else {
+    temporaryPassword =
+      body.password && body.password.length >= 8
+        ? body.password
+        : generateTemporaryPassword();
+
+    const { data: created, error: createError } = await supabaseAdmin.auth.admin
+      .createUser({
+        email: emailNormalized,
+        password: temporaryPassword,
+        email_confirm: true,
+      });
+
+    if (createError || !created?.user?.id) {
+      console.error("admin.createUser:", createError);
+      return jsonResponse(
+        {
+          success: false,
+          error:
+            createError?.message ??
+            "Unable to create auth user (email may already exist)",
+          emailSent: false,
+        },
+        400,
+      );
+    }
+
+    newUserId = created.user.id;
+    createdInThisRequest = true;
+  }
 
   const { error: linkError } = await supabaseAdmin.rpc(
     "link_student_app_access",
@@ -173,25 +324,41 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (linkError) {
     console.error("link_student_app_access:", linkError);
-    try {
-      await supabaseAdmin.auth.admin.deleteUser(newUserId);
-    } catch (delErr) {
-      console.error("cleanup deleteUser failed:", delErr);
+    // Rollback Auth solo se creato ora e non già collegato altrove.
+    if (createdInThisRequest) {
+      const stillLinked = await studentLinkedToAuthUser(
+        supabaseAdmin,
+        newUserId,
+      );
+      if (!stillLinked) {
+        try {
+          await supabaseAdmin.auth.admin.deleteUser(newUserId);
+        } catch (delErr) {
+          console.error("cleanup deleteUser failed:", delErr);
+        }
+      }
     }
     return jsonResponse(
       {
         success: false,
         error: linkError.message ?? "Database link failed; auth user rolled back",
+        emailSent: false,
       },
       422,
     );
   }
 
-  return jsonResponse({
+  const response: Record<string, unknown> = {
     success: true,
     studentId,
     userId: newUserId,
     email: emailNormalized,
-    temporaryPassword,
-  });
+    deliveryMode,
+    emailSent,
+  };
+  if (deliveryMode === "temporary_password" && temporaryPassword) {
+    response.temporaryPassword = temporaryPassword;
+  }
+
+  return jsonResponse(response);
 });

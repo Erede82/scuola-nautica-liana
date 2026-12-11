@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_auth_gate.dart';
 import 'app_root_navigator.dart';
 import 'pages/forgot_password_page.dart';
+import 'pages/set_new_password_page.dart';
 import 'pages/login_page.dart';
 import 'pages/student_registration_page.dart';
 import 'services/startup_diagnostics.dart';
@@ -28,6 +29,7 @@ Route<dynamic>? generateAppRoute(
     '/login' => const LoginPage(),
     '/register' => const StudentRegistrationPage(),
     '/forgot-password' => const ForgotPasswordPage(),
+    '/set-new-password' => const SetNewPasswordPage(),
     _ => null,
   };
   if (page == null) return null;

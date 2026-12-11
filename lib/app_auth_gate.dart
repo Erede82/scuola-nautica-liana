@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,9 +10,11 @@ import 'pages/home_page.dart';
 import 'pages/welcome_page.dart';
 import 'repositories/student_auth_registry.dart';
 import 'services/app_auth_bootstrap.dart';
+import 'services/auth_callback_location.dart';
 import 'services/auth_flow_state.dart';
 import 'services/auth_gate_bootstrap.dart';
 import 'services/auth_logout_navigation.dart';
+import 'services/auth_password_setup.dart';
 import 'services/demo_student_enrollment.dart';
 import 'services/html_splash_lifecycle.dart';
 import 'services/liana_url_strategy.dart';
@@ -45,11 +48,14 @@ class _AppAuthGateState extends State<AppAuthGate> {
   bool _heroWarmupStarted = false;
   bool _profileRecoveryScheduled = false;
   bool _profileRecoveryExhausted = false;
+  bool _recoveryRouteOpen = false;
+  bool _incompleteInviteLink = false;
   StreamSubscription<AuthState>? _authSub;
   VoidCallback? _studentListener;
   VoidCallback? _staffListener;
   VoidCallback? _registrationListener;
   VoidCallback? _deviceLoginListener;
+  VoidCallback? _recoveryListener;
 
   @override
   void initState() {
@@ -66,17 +72,29 @@ class _AppAuthGateState extends State<AppAuthGate> {
     _deviceLoginListener = () {
       if (mounted) setState(() {});
     };
+    _recoveryListener = () {
+      if (mounted) setState(() {});
+      if (passwordRecoveryInProgress.value) {
+        _schedulePasswordSetupRoute();
+      }
+    };
     studentSession.addListener(_studentListener!);
     staffAccessNotifier.addListener(_staffListener!);
     registrationInProgress.addListener(_registrationListener!);
     deviceLoginInProgress.addListener(_deviceLoginListener!);
+    passwordRecoveryInProgress.addListener(_recoveryListener!);
 
     if (SupabaseConfig.isConfigured) {
       _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
         if (data.event == AuthChangeEvent.signedOut ||
             data.event == AuthChangeEvent.signedIn ||
-            data.event == AuthChangeEvent.tokenRefreshed) {
+            data.event == AuthChangeEvent.tokenRefreshed ||
+            data.event == AuthChangeEvent.passwordRecovery) {
           _profileRecoveryExhausted = false;
+        }
+        if (_shouldOpenPasswordSetup(data)) {
+          passwordRecoveryInProgress.value = true;
+          _schedulePasswordSetupRoute();
         }
         if (data.event == AuthChangeEvent.signedIn) {
           syncLianaHistoryAuthenticatedShell(true);
@@ -87,13 +105,58 @@ class _AppAuthGateState extends State<AppAuthGate> {
       });
     }
 
+    if (passwordRecoveryInProgress.value) {
+      _schedulePasswordSetupRoute();
+    }
+
     unawaited(_runAuthBootstrap());
+  }
+
+  /// Recovery classico **oppure** invito/signup: stesso schermo password.
+  bool _shouldOpenPasswordSetup(AuthState data) {
+    if (data.event == AuthChangeEvent.passwordRecovery) {
+      return true;
+    }
+    if (data.session == null) {
+      return false;
+    }
+    if (passwordRecoveryInProgress.value) {
+      return true;
+    }
+    if (!kIsWeb) {
+      return false;
+    }
+    final loc = readBrowserAuthLocation();
+    final hash = loc.hash.isNotEmpty
+        ? loc.hash
+        : (Uri.base.fragment.isEmpty ? '' : '#${Uri.base.fragment}');
+    final search = loc.search.isNotEmpty
+        ? loc.search
+        : (Uri.base.hasQuery ? '?${Uri.base.query}' : '');
+    return uriIndicatesPasswordSetup(hash: hash, search: search);
+  }
+
+  void _schedulePasswordSetupRoute() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _recoveryRouteOpen) return;
+      if (!passwordRecoveryInProgress.value) return;
+      final session = SupabaseConfig.isConfigured
+          ? Supabase.instance.client.auth.currentSession
+          : null;
+      if (session == null) {
+        return;
+      }
+      _recoveryRouteOpen = true;
+      final nav = Navigator.of(context, rootNavigator: true);
+      nav.pushNamed('/set-new-password').whenComplete(() {
+        _recoveryRouteOpen = false;
+      });
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // MediaQuery disponibile qui: un solo hero precache (FRONT.8).
     if (_heroWarmupStarted) return;
     _heroWarmupStarted = true;
     unawaited(_runHeroWarmup());
@@ -147,11 +210,6 @@ class _AppAuthGateState extends State<AppAuthGate> {
     }
     if (!_bootstrapping) return;
     _bootstrapping = false;
-    StartupDiagnostics.log(
-      _heroWarmupComplete
-          ? 'AUTH gateInteractive heroReady'
-          : 'AUTH gateInteractive heroPending',
-    );
     if (!SupabaseConfig.isConfigured ||
         Supabase.instance.client.auth.currentUser == null) {
       StartupDiagnostics.log('AUTH gateWelcome');
@@ -168,7 +226,7 @@ class _AppAuthGateState extends State<AppAuthGate> {
       await refreshSupabaseSessionIfExpired();
       await refreshStaffAccess();
       if (!mounted) return;
-      if (studentSession.value == null) {
+      if (studentSession.value == null && !passwordRecoveryInProgress.value) {
         await studentAuthRepository.restoreSessionIfAvailable();
         if (!mounted) return;
         await refreshStaffAccess();
@@ -180,12 +238,13 @@ class _AppAuthGateState extends State<AppAuthGate> {
       final hasStaff = snap.staffRole != null;
       final privileged = AdminAccessUtils.isPrivilegedEmail(email);
       if (!hasStudent && !hasStaff && !privileged) {
-        if (registrationInProgress.value || deviceLoginInProgress.value) {
+        if (registrationInProgress.value ||
+            deviceLoginInProgress.value ||
+            passwordRecoveryInProgress.value) {
           debugPrint(
-            '[AUTH gate] bootstrap: login/registrazione in corso, nessun logout forzato',
+            '[AUTH gate] bootstrap: login/registrazione/recovery in corso, nessun logout forzato',
           );
         } else {
-          // Standby/PWA: JWT può esserci prima del profilo. Non fare signOut qui.
           debugPrint(
             '[AUTH gate] bootstrap: JWT senza profilo ancora — defer recovery',
           );
@@ -194,11 +253,38 @@ class _AppAuthGateState extends State<AppAuthGate> {
           );
         }
       }
+      if (passwordRecoveryInProgress.value &&
+          Supabase.instance.client.auth.currentSession != null) {
+        _schedulePasswordSetupRoute();
+      }
+      return;
+    }
+
+    if (kIsWeb) {
+      final loc = readBrowserAuthLocation();
+      final hash = loc.hash.isNotEmpty
+          ? loc.hash
+          : (Uri.base.fragment.isEmpty ? '' : '#${Uri.base.fragment}');
+      final search = loc.search.isNotEmpty
+          ? loc.search
+          : (Uri.base.hasQuery ? '?${Uri.base.query}' : '');
+      final pending = peekPasswordSetupPendingFlag();
+      final incomplete = uriHasIncompletePasswordSetupLink(
+            hash: hash,
+            search: search,
+          ) ||
+          (pending && !hasAuthSessionPayload(hash: hash, search: search));
+      if (incomplete) {
+        consumePasswordSetupPendingFlag();
+        _incompleteInviteLink = true;
+        passwordRecoveryInProgress.value = false;
+      }
     }
   }
 
   Future<void> _recoverMissingProfile() async {
     if (_profileRecoveryScheduled) return;
+    if (passwordRecoveryInProgress.value) return;
     _profileRecoveryScheduled = true;
     try {
       final ok = await StudentSessionResume.recoverAfterForeground(
@@ -213,13 +299,16 @@ class _AppAuthGateState extends State<AppAuthGate> {
         setState(() {});
         return;
       }
-      if (hasStudent || hasStaff || privileged || ok) {
+      if (hasStudent ||
+          hasStaff ||
+          privileged ||
+          ok ||
+          passwordRecoveryInProgress.value) {
         setState(() {
           _profileRecoveryExhausted = false;
         });
         return;
       }
-      // Solo dopo recovery esaurito: nessun profilo per questo JWT.
       debugPrint(
         '[AUTH gate] recovery esaurita: logout (nessun profilo studente/staff)',
       );
@@ -274,14 +363,15 @@ class _AppAuthGateState extends State<AppAuthGate> {
     if (_deviceLoginListener != null) {
       deviceLoginInProgress.removeListener(_deviceLoginListener!);
     }
+    if (_recoveryListener != null) {
+      passwordRecoveryInProgress.removeListener(_recoveryListener!);
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     if (_bootstrapping) {
-      // Sotto lo splash HTML: Azzurro Capri + logo (STARTUP.CAPRI). Splash resta fino a
-      // WELCOME_VISUAL_READY / app-surface-ready.
       return const StartupVisualShell();
     }
 
@@ -291,7 +381,20 @@ class _AppAuthGateState extends State<AppAuthGate> {
 
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
+      if (_incompleteInviteLink) {
+        return const _IncompleteInviteLinkPage();
+      }
       return const WelcomePage();
+    }
+
+    // Recovery/invito: non montare Home sotto SetNewPassword.
+    if (passwordRecoveryInProgress.value) {
+      _scheduleAppSurfaceReady();
+      _schedulePasswordSetupRoute();
+      return const Scaffold(
+        backgroundColor: Color(0xFFF7F3ED),
+        body: Center(child: CircularProgressIndicator()),
+      );
     }
 
     final email = user.email;
@@ -300,7 +403,6 @@ class _AppAuthGateState extends State<AppAuthGate> {
     final hasStaff = snap.staffRole != null;
     final privileged = AdminAccessUtils.isPrivilegedEmail(email);
 
-    // Allievo: Home appena studentSession è idratata — non attendere staff access.
     if (hasStudent) {
       final admin = AdminAccessUtils.isSchoolAdmin(
         email: email,
@@ -310,8 +412,6 @@ class _AppAuthGateState extends State<AppAuthGate> {
       return admin ? const AdminHomePage() : const HomePage();
     }
 
-    // Nessun profilo studente: attendi staff, registrazione, QR Login PC
-    // oppure recovery post-standby (JWT presente, profilo ancora null).
     if (snap.isLoading ||
         registrationInProgress.value ||
         deviceLoginInProgress.value ||
@@ -345,5 +445,62 @@ class _AppAuthGateState extends State<AppAuthGate> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       HtmlSplashLifecycle.markAppSurfaceReady();
     });
+  }
+}
+
+/// Link invito/recovery aperto senza sessione Auth (token assenti/strippati).
+class _IncompleteInviteLinkPage extends StatelessWidget {
+  const _IncompleteInviteLinkPage();
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      HtmlSplashLifecycle.markAppSurfaceReady();
+    });
+    final textTheme = Theme.of(context).textTheme;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3EFE6),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 48, 24, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Link di impostazione password non completato',
+                textAlign: TextAlign.center,
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Il collegamento dall’email non ha portato una sessione valida '
+                'in questo browser (succede spesso aprendo il messaggio '
+                'dall’app Mail su iPhone).\n\n'
+                'Apri di nuovo il link in Safari, usa «Password dimenticata?» '
+                'qui sotto, oppure chiedi in segreteria un nuovo invio.',
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(height: 1.45),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pushNamed('/login');
+                },
+                child: const Text('Vai ad Accedi'),
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pushNamed('/forgot-password');
+                },
+                child: const Text('Password dimenticata?'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

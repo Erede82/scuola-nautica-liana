@@ -686,25 +686,38 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
   }) async {
-    if (temporaryPassword.length < 8) {
-      throw ArgumentError(
-        'La password temporanea deve avere almeno 8 caratteri.',
-      );
-    }
     final em = email.trim().toLowerCase();
     if (em.isEmpty || !em.contains('@')) {
       throw ArgumentError('Email non valida.');
     }
+    final modeKey = deliveryMode == StudentAppAccessDeliveryMode.temporaryPassword
+        ? 'temporary_password'
+        : 'email_invite';
+    if (deliveryMode == StudentAppAccessDeliveryMode.temporaryPassword) {
+      final pw = temporaryPassword?.trim() ?? '';
+      if (pw.length < 8) {
+        throw ArgumentError(
+          'La password temporanea deve avere almeno 8 caratteri.',
+        );
+      }
+    }
     try {
+      final body = <String, dynamic>{
+        'studentId': studentId,
+        'email': em,
+        'deliveryMode': modeKey,
+        'redirectTo': SupabaseConfig.passwordSetupRedirectUrl,
+      };
+      if (deliveryMode == StudentAppAccessDeliveryMode.temporaryPassword) {
+        body['password'] = temporaryPassword!.trim();
+      }
       final res = await _client.functions.invoke(
         'create-student-app-access',
-        body: <String, dynamic>{
-          'studentId': studentId,
-          'email': em,
-          'password': temporaryPassword,
-        },
+        body: body,
       );
       final data = res.data;
       if (data is! Map) {
@@ -716,6 +729,12 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
             map['error']?.toString() ?? 'Creazione accesso app non riuscita.';
         throw StateError(_humanizeAppAccessError(err, res.status));
       }
+      if (deliveryMode == StudentAppAccessDeliveryMode.emailInvite &&
+          map['emailSent'] != true) {
+        throw StateError(
+          'L’invito non risulta inviato dal provider email. Verifica SMTP staging.',
+        );
+      }
       return StudentAppAccessCredentials.fromEdgeJson(map);
     } on FunctionException catch (e) {
       throw StateError(_parseFunctionExceptionToAppAccessMessage(e));
@@ -724,6 +743,61 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
       debugPrint('createStudentAppAccess: $e\n$st');
       throw StateError(
         'Impossibile contattare il servizio accesso app. Verifica la rete e che la funzione sia deployata.',
+      );
+    }
+  }
+
+  @override
+  Future<StudentAuthEmailResult> resendStudentActivationEmail({
+    required StudentId studentId,
+  }) {
+    return _invokeStudentAuthEmail(
+      action: 'resend_activation',
+      studentId: studentId,
+    );
+  }
+
+  @override
+  Future<StudentAuthEmailResult> sendStudentRecoveryEmail({
+    required StudentId studentId,
+  }) {
+    return _invokeStudentAuthEmail(
+      action: 'send_recovery',
+      studentId: studentId,
+    );
+  }
+
+  Future<StudentAuthEmailResult> _invokeStudentAuthEmail({
+    required String action,
+    required StudentId studentId,
+  }) async {
+    try {
+      final res = await _client.functions.invoke(
+        'student-auth-email',
+        body: <String, dynamic>{
+          'action': action,
+          'studentId': studentId,
+          'redirectTo': SupabaseConfig.passwordSetupRedirectUrl,
+        },
+      );
+      final data = res.data;
+      if (data is! Map) {
+        throw StateError('Risposta email Auth non valida.');
+      }
+      final map = Map<String, dynamic>.from(data);
+      if (map['success'] != true || map['emailSent'] != true) {
+        final err = map['error']?.toString() ??
+            'Invio email non riuscito (provider non ha confermato).';
+        throw StateError(err);
+      }
+      return StudentAuthEmailResult.fromEdgeJson(map);
+    } on FunctionException catch (e) {
+      throw StateError(_parseFunctionExceptionToAppAccessMessage(e));
+    } catch (e, st) {
+      if (e is StateError || e is ArgumentError) rethrow;
+      debugPrint('studentAuthEmail($action): $e\n$st');
+      throw StateError(
+        'Impossibile contattare il servizio email Auth. Verifica la rete.',
       );
     }
   }

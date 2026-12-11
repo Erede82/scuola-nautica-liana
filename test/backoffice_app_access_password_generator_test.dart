@@ -22,7 +22,7 @@ void main() {
     );
     expect(practice, contains('showAppAccessCredentialsDialog'));
     expect(practice, contains('createStudentAppAccess'));
-    expect(practice, contains('temporaryPassword'));
+    expect(practice, contains('deliveryMode'));
     expect(practice, contains('Genera password'));
   });
 
@@ -43,6 +43,7 @@ void main() {
       final credsManual = await repo.createStudentAppAccess(
         studentId: 'stu-demo-lucia-001',
         email: 'practice.manual@example.com',
+        deliveryMode: StudentAppAccessDeliveryMode.temporaryPassword,
         temporaryPassword: manual,
       );
       expect(credsManual, isA<StudentAppAccessCredentials>());
@@ -53,6 +54,7 @@ void main() {
       final credsGen = await repo.createStudentAppAccess(
         studentId: 'stu-demo-marco-002',
         email: 'practice.gen@example.com',
+        deliveryMode: StudentAppAccessDeliveryMode.temporaryPassword,
         temporaryPassword: generated,
       );
       expect(credsGen.temporaryPassword, generated);

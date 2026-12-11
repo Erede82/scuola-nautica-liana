@@ -39,6 +39,11 @@ class StudentAuthRepositoryUnavailable implements StudentAuthRepository {
   }
 
   @override
+  Future<String?> updatePassword({required String newPassword}) async {
+    return _msg;
+  }
+
+  @override
   Future<void> signInWithGoogle() async {
     throw UnsupportedError(_msg);
   }

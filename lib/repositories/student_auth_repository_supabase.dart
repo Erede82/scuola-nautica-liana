@@ -45,6 +45,7 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       final authRes = await _client.auth.signUp(
         email: email,
         password: request.password,
+        emailRedirectTo: SupabaseConfig.passwordSetupRedirectUrl,
       );
 
       if (authRes.user == null) {
@@ -269,13 +270,49 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
     try {
       await _client.auth.resetPasswordForEmail(
         e,
-        redirectTo: SupabaseConfig.oauthRedirectUrl,
+        redirectTo: SupabaseConfig.passwordSetupRedirectUrl,
       );
       return null;
     } on AuthException catch (err) {
       return _mapAuthError(err);
     } catch (_) {
       return 'Impossibile inviare l’email. Verifica la rete e riprova.';
+    }
+  }
+
+  @override
+  Future<String?> updatePassword({required String newPassword}) async {
+    if (newPassword.length < 8) {
+      return 'Usa almeno 8 caratteri.';
+    }
+    if (_client.auth.currentSession == null) {
+      return 'Link non valido o scaduto. Richiedi un nuovo recupero password.';
+    }
+    if (!passwordRecoveryInProgress.value) {
+      return 'Sessione di recupero non valida. Apri di nuovo il link dall’email.';
+    }
+    try {
+      try {
+        await _client.rpc('confirm_own_app_password_set');
+      } catch (e, st) {
+        debugPrint('confirm_own_app_password_set(pre): $e\n$st');
+      }
+      await _client.auth.updateUser(UserAttributes(password: newPassword));
+      try {
+        await _client.rpc('reconcile_app_password_verification');
+      } catch (e, st) {
+        debugPrint('reconcile_app_password_verification: $e\n$st');
+        try {
+          await _client.rpc('confirm_own_app_password_set');
+        } catch (e2, st2) {
+          debugPrint('confirm_own_app_password_set(post): $e2\n$st2');
+        }
+      }
+      return null;
+    } on AuthException catch (err) {
+      return _mapAuthError(err);
+    } catch (_) {
+      return 'Impossibile aggiornare la password. Ripeti dal link email.';
     }
   }
 

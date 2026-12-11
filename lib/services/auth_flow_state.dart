@@ -16,3 +16,10 @@ final ValueNotifier<bool> registrationInProgress = ValueNotifier<bool>(false);
 /// Stessa race della registrazione: il JWT esiste prima di [studentSession].
 /// Senza questo flag [AppAuthGate] slogga e mostra la shell Capri blu.
 final ValueNotifier<bool> deviceLoginInProgress = ValueNotifier<bool>(false);
+
+/// Sessione recovery Auth (link reset/invito) in corso verso SetNewPasswordPage.
+///
+/// Evita che [AppAuthGate] forzi il logout mentre l’utente ha JWT recovery
+/// ma non ancora profilo studente/staff idratato.
+final ValueNotifier<bool> passwordRecoveryInProgress =
+    ValueNotifier<bool>(false);

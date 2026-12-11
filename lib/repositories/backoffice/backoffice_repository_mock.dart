@@ -168,17 +168,22 @@ class BackofficeRepositoryMock implements BackofficeRepository {
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 80));
-    if (temporaryPassword.length < 8) {
-      throw ArgumentError(
-        'La password temporanea deve avere almeno 8 caratteri.',
-      );
-    }
     final em = email.trim().toLowerCase();
     if (em.isEmpty || !em.contains('@')) {
       throw ArgumentError('Email non valida.');
+    }
+    if (deliveryMode == StudentAppAccessDeliveryMode.temporaryPassword) {
+      final pw = temporaryPassword?.trim() ?? '';
+      if (pw.length < 8) {
+        throw ArgumentError(
+          'La password temporanea deve avere almeno 8 caratteri.',
+        );
+      }
     }
     final i = _store.profiles.indexWhere((p) => p.id == studentId);
     if (i >= 0) {
@@ -198,8 +203,41 @@ class BackofficeRepositoryMock implements BackofficeRepository {
       studentId: studentId,
       userId: userId,
       email: em,
-      temporaryPassword: temporaryPassword,
+      deliveryMode: deliveryMode,
+      emailSent: deliveryMode == StudentAppAccessDeliveryMode.emailInvite,
+      temporaryPassword:
+          deliveryMode == StudentAppAccessDeliveryMode.temporaryPassword
+          ? temporaryPassword!.trim()
+          : null,
     );
+  }
+
+  @override
+  Future<StudentAuthEmailResult> resendStudentActivationEmail({
+    required StudentId studentId,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    final p = _store.profiles.cast<StudentProfile?>().firstWhere(
+      (x) => x?.id == studentId,
+      orElse: () => null,
+    );
+    if (p == null ||
+        p.linkedAuthUserId == null ||
+        p.linkedAuthUserId!.trim().isEmpty) {
+      throw StateError('Nessun accesso app collegato a questa anagrafica.');
+    }
+    final em = (p.email ?? '').trim().toLowerCase();
+    if (em.isEmpty) {
+      throw StateError('Email assente.');
+    }
+    return StudentAuthEmailResult(email: em, emailSent: true);
+  }
+
+  @override
+  Future<StudentAuthEmailResult> sendStudentRecoveryEmail({
+    required StudentId studentId,
+  }) async {
+    return resendStudentActivationEmail(studentId: studentId);
   }
 
   @override

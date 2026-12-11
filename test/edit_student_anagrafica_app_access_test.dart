@@ -65,6 +65,14 @@ Future<void> _openDialog(
   await tester.pumpAndSettle();
 }
 
+
+Future<void> _selectTemporaryPasswordMode(WidgetTester tester) async {
+  final tile = find.text('Password temporanea (alternativa)');
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tapCreateAppAccess(WidgetTester tester) async {
   final btn = find.byKey(const ValueKey('edit-anagrafica-create-app-access'));
   await tester.ensureVisible(btn);
@@ -188,6 +196,7 @@ void main() {
       profile: _lucia(),
     );
 
+    await _selectTemporaryPasswordMode(tester);
     final pwField = tester.widget<TextField>(
       find.byKey(const ValueKey('edit-anagrafica-app-password')),
     );
@@ -218,6 +227,7 @@ void main() {
       final spy = _SpyAppAccessRepo();
       await _openDialog(tester, repository: spy, profile: _lucia());
 
+      await _selectTemporaryPasswordMode(tester);
       await tester.ensureVisible(
         find.byKey(const ValueKey('edit-anagrafica-app-password')),
       );
@@ -276,6 +286,7 @@ void main() {
       profile: _lucia(),
     );
 
+    await _selectTemporaryPasswordMode(tester);
     final gen = find.byKey(
       const ValueKey('edit-anagrafica-app-generate-password'),
     );
@@ -327,6 +338,14 @@ void main() {
     expect(
       find.byKey(const ValueKey('edit-anagrafica-create-app-access')),
       findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('edit-anagrafica-resend-activation')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('edit-anagrafica-send-recovery')),
+      findsOneWidget,
     );
   });
 
@@ -390,6 +409,7 @@ void main() {
     final spy = _FailingAppAccessRepo();
     await _openDialog(tester, repository: spy, profile: _lucia());
 
+    await _selectTemporaryPasswordMode(tester);
     await tester.ensureVisible(
       find.byKey(const ValueKey('edit-anagrafica-app-email')),
     );
@@ -428,6 +448,7 @@ void main() {
     final spy = _SlowSpyAppAccessRepo();
     await _openDialog(tester, repository: spy, profile: _lucia());
 
+    await _selectTemporaryPasswordMode(tester);
     await tester.ensureVisible(
       find.byKey(const ValueKey('edit-anagrafica-app-email')),
     );
@@ -469,6 +490,7 @@ void main() {
     final spy = _FailThenSucceedAppAccessRepo();
     await _openDialog(tester, repository: spy, profile: _lucia());
 
+    await _selectTemporaryPasswordMode(tester);
     await tester.ensureVisible(
       find.byKey(const ValueKey('edit-anagrafica-app-email')),
     );
@@ -517,6 +539,7 @@ void main() {
 
     final spy = _SpyAppAccessRepo();
     await _openDialog(tester, repository: spy, profile: _lucia());
+    await _selectTemporaryPasswordMode(tester);
     await tester.ensureVisible(
       find.byKey(const ValueKey('edit-anagrafica-app-email')),
     );
@@ -551,6 +574,10 @@ void main() {
     expect(
       find.byKey(const ValueKey('edit-anagrafica-create-app-access')),
       findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('edit-anagrafica-resend-activation')),
+      findsOneWidget,
     );
     final createCallsAfterReopen = spy.createCalls;
     // No create button → no further Auth creation possible from UI.
@@ -605,7 +632,9 @@ class _SpyAppAccessRepo extends BackofficeRepositoryMock {
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
   }) async {
     createCalls++;
     lastStudentId = studentId;
@@ -614,6 +643,10 @@ class _SpyAppAccessRepo extends BackofficeRepositoryMock {
     return super.createStudentAppAccess(
       studentId: studentId,
       email: email,
+      deliveryMode: deliveryMode == StudentAppAccessDeliveryMode.emailInvite &&
+              (temporaryPassword != null && temporaryPassword!.trim().isNotEmpty)
+          ? StudentAppAccessDeliveryMode.temporaryPassword
+          : deliveryMode,
       temporaryPassword: temporaryPassword,
     );
   }
@@ -624,7 +657,9 @@ class _FailingAppAccessRepo extends BackofficeRepositoryMock {
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
   }) async {
     throw StateError(
       'Questa email è già registrata per un altro account. '
@@ -638,7 +673,9 @@ class _SlowSpyAppAccessRepo extends _SpyAppAccessRepo {
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
   }) async {
     createCalls++;
     lastStudentId = studentId;
@@ -649,6 +686,7 @@ class _SlowSpyAppAccessRepo extends _SpyAppAccessRepo {
     return BackofficeRepositoryMock().createStudentAppAccess(
       studentId: studentId,
       email: email,
+      deliveryMode: StudentAppAccessDeliveryMode.temporaryPassword,
       temporaryPassword: temporaryPassword,
     );
   }
@@ -662,7 +700,9 @@ class _FailThenSucceedAppAccessRepo extends BackofficeRepositoryMock {
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
   }) async {
     createCalls++;
     lastPassword = temporaryPassword;
@@ -675,6 +715,10 @@ class _FailThenSucceedAppAccessRepo extends BackofficeRepositoryMock {
     return super.createStudentAppAccess(
       studentId: studentId,
       email: email,
+      deliveryMode: deliveryMode == StudentAppAccessDeliveryMode.emailInvite &&
+              (temporaryPassword != null && temporaryPassword!.trim().isNotEmpty)
+          ? StudentAppAccessDeliveryMode.temporaryPassword
+          : deliveryMode,
       temporaryPassword: temporaryPassword,
     );
   }

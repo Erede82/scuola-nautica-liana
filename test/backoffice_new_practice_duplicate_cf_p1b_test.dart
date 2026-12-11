@@ -70,12 +70,18 @@ class _DuplicateCfCreateRepo extends BackofficeRepositoryMock {
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
-    required String temporaryPassword,
+    StudentAppAccessDeliveryMode deliveryMode =
+        StudentAppAccessDeliveryMode.emailInvite,
+    String? temporaryPassword,
   }) async {
     createdAccess = true;
     return super.createStudentAppAccess(
       studentId: studentId,
       email: email,
+      deliveryMode: deliveryMode == StudentAppAccessDeliveryMode.emailInvite &&
+              (temporaryPassword != null && temporaryPassword!.trim().isNotEmpty)
+          ? StudentAppAccessDeliveryMode.temporaryPassword
+          : deliveryMode,
       temporaryPassword: temporaryPassword,
     );
   }

@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app.dart';
 import 'config/supabase_config.dart';
+import 'services/auth_password_setup.dart';
 import 'services/liana_url_strategy.dart';
 import 'services/html_splash_lifecycle.dart';
 import 'services/pwa_runtime_diagnostics.dart';
@@ -20,10 +21,11 @@ Future<void> main() async {
   StartupDiagnostics.ensureStarted();
   HtmlSplashLifecycle.ensureIntroStarted();
   // Route stale `#/forgot-password`: normalizzata in web/index.html prima di Flutter.
-  // Vedi [web_startup_route_guard.dart] per la logica testabile e i limiti recovery.
+  // Vedi [web_startup_route_guard.dart] e [auth_password_setup.dart].
   StartupDiagnostics.log('SUPABASE_INIT start');
   await SupabaseConfig.initialize();
   StartupDiagnostics.log('SUPABASE_INIT complete');
+  primePasswordSetupFromBrowserUri();
   if (kDebugMode) {
     debugPrint(
       '[ScuolaNauticaLiana] SupabaseConfig.isConfigured='

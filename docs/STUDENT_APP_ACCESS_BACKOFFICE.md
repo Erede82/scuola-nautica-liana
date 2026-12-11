@@ -35,7 +35,8 @@ La Edge Function **normalizza** l’email nel body (`trim`, `lowercase`, control
 | Componente | Ruolo |
 |------------|--------|
 | `public.link_student_app_access(p_student_id, p_user_id, p_email)` | RPC `SECURITY DEFINER`: aggiorna `students.user_id`, opz. `students.email`, `auth_user_id` se colonna esiste; inserisce/valida `school_user_roles` con `role = 'student'`. **Eseguibile solo da `service_role`**. |
-| `supabase/functions/create-student-app-access` | Verifica JWT staff (`school_user_roles`), crea utente Auth, chiama RPC con email normalizzata, eventuale rollback utente se il link DB fallisce. Risposta JSON con `email` normalizzata e `temporaryPassword` **solo in risposta HTTP**. |
+| `supabase/functions/create-student-app-access` | Verifica JWT staff (`school_user_roles`). Default `deliveryMode=email_invite` → `inviteUserByEmail` (nessuna password in chiaro). Alternativa `temporary_password` → `createUser` + `temporaryPassword` **solo in risposta HTTP**. Rollback Auth se il link DB fallisce. |
+| `supabase/functions/student-auth-email` | Staff: `resend_activation` / `send_recovery` via GoTrue (`/resend`, `/recover`). Rate limit 60s. Non dichiara inviato se il provider fallisce. |
 
 ## Configurazione e deploy (manuale)
 
