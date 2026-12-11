@@ -7,7 +7,9 @@ import '../models/student_registration.dart';
 /// Il profilo allievo è **opzionale**: account solo staff possono accedere senza riga in `students`
 /// (vedi [StudentLoginResult.hasStudentProfile] e [bootstrapAppAuth]).
 abstract class StudentAuthRepository {
-  Future<StudentRegistrationResult> register(StudentRegistrationRequest request);
+  Future<StudentRegistrationResult> register(
+    StudentRegistrationRequest request,
+  );
 
   /// Accesso con email e password (Supabase Auth o mock).
   Future<StudentLoginResult> signIn({
@@ -16,7 +18,12 @@ abstract class StudentAuthRepository {
   });
 
   /// Ripristina sessione app se Supabase ha già una sessione persistita (avvio app).
-  Future<void> restoreSessionIfAvailable();
+  ///
+  /// `true`: profilo allievo applicato. `false`: utente Auth presente e la
+  /// lettura ha confermato che non esiste una riga `students`. `null`: nessun
+  /// utente, backend assente, oppure lettura fallita (rete/RLS) — non è
+  /// un'assenza confermata.
+  Future<bool?> restoreSessionIfAvailable();
 
   /// Invalida sessione (Supabase `signOut` o mock).
   Future<void> signOut();

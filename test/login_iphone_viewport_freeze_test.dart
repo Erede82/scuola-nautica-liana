@@ -20,7 +20,7 @@ class _FakeAuth implements StudentAuthRepository {
       StudentRegistrationResult.error('unused');
 
   @override
-  Future<void> restoreSessionIfAvailable() async {}
+  Future<bool?> restoreSessionIfAvailable() async => null;
 
   @override
   Future<void> signOut() async {}
