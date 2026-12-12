@@ -916,34 +916,63 @@ class _BackofficeNewPracticeDialogBodyState
       _setFormError(err);
       return;
     }
-    if (_createAppAccess) {
+    final emailDraft = _emailAppCtrl.text.trim().toLowerCase();
+    if (emailDraft.isNotEmpty && emailDraft.contains('@')) {
       try {
-        final pre = await runUpdateProtectedMutation(
-          () => widget.repository.precheckStudentAppAccessEmail(
-            email: _emailAppCtrl.text.trim(),
-          ),
+        // Sempre: blocca anagrafica duplicata (anche senza «Crea accesso app»).
+        final existing = await runUpdateProtectedMutation(
+          () => widget.repository.findStudentProfileByEmail(emailDraft),
         );
         if (!mounted) return;
-        if (!pre.available) {
+        if (existing != null) {
           final open = await showStudentAppAccessConflictDialog(
             context,
-            message: pre.message ??
-                'Questa email non è disponibile per un nuovo accesso app.',
-            openableStudentId: pre.openableStudentId,
-            linkedStudentName: pre.linkedStudentName,
+            message:
+                'Esiste già un allievo con questa email '
+                '(${existing.firstName} ${existing.lastName}). '
+                'Apri quella anagrafica invece di crearne una nuova.',
+            openableStudentId: existing.id,
+            linkedStudentName:
+                '${existing.firstName} ${existing.lastName}'.trim(),
           );
           if (!mounted) return;
-          if (open && pre.openableStudentId != null) {
+          if (open) {
             Navigator.of(context).pop(
-              BackofficeNewPracticeResult.openExisting(pre.openableStudentId!),
+              BackofficeNewPracticeResult.openExisting(existing.id),
             );
             return;
           }
-          _setFormError(
-            pre.message ??
-                'Email già presente: nessun accesso creato e nessuna email inviata.',
-          );
+          _setFormError(StudentEmailWriteError.userMessage);
           return;
+        }
+        if (_createAppAccess) {
+          final pre = await runUpdateProtectedMutation(
+            () => widget.repository.precheckStudentAppAccessEmail(
+              email: emailDraft,
+            ),
+          );
+          if (!mounted) return;
+          if (!pre.available) {
+            final open = await showStudentAppAccessConflictDialog(
+              context,
+              message: pre.message ??
+                  'Questa email non è disponibile per un nuovo accesso app.',
+              openableStudentId: pre.openableStudentId,
+              linkedStudentName: pre.linkedStudentName,
+            );
+            if (!mounted) return;
+            if (open && pre.openableStudentId != null) {
+              Navigator.of(context).pop(
+                BackofficeNewPracticeResult.openExisting(pre.openableStudentId!),
+              );
+              return;
+            }
+            _setFormError(
+              pre.message ??
+                  'Email già presente: nessun accesso creato e nessuna email inviata.',
+            );
+            return;
+          }
         }
       } catch (e) {
         if (!mounted) return;
@@ -954,7 +983,7 @@ class _BackofficeNewPracticeDialogBodyState
             : '';
         _setFormError(
           detail.isEmpty
-              ? 'Impossibile verificare l’email accesso app. Riprova.'
+              ? 'Impossibile verificare l’email. Riprova.'
               : detail,
         );
         return;

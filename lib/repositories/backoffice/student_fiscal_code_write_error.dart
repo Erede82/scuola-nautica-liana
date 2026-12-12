@@ -1,7 +1,9 @@
 import 'package:postgrest/postgrest.dart';
 
+import '../../domain/anagrafica/student_email_write_error.dart';
 import '../../domain/anagrafica/student_fiscal_code_write_error.dart';
 
+export '../../domain/anagrafica/student_email_write_error.dart';
 export '../../domain/anagrafica/student_fiscal_code_write_error.dart';
 
 /// `true` se [error] è un duplicate CF normalizzato (23505 + index P1B).
@@ -25,11 +27,35 @@ bool isDuplicateStudentFiscalCodeError(Object error) {
   );
 }
 
-/// Messaggio friendly frozen se duplicate CF; altrimenti `null`.
-String? friendlyStudentWriteError(Object error) =>
-    isDuplicateStudentFiscalCodeError(error)
-        ? StudentFiscalCodeWriteError.userMessage
-        : friendlyStudentsSchemaMismatchError(error);
+bool isDuplicateStudentEmailError(Object error) {
+  if (error is StateError &&
+      error.message == StudentEmailWriteError.userMessage) {
+    return true;
+  }
+  if (error is PostgrestException) {
+    return StudentEmailWriteError.matchesViolation(
+      code: error.code,
+      message: error.message,
+      details: error.details,
+    );
+  }
+  final blob = error.toString();
+  if (!blob.contains('23505')) return false;
+  return blob.toLowerCase().contains(
+    StudentEmailWriteError.uniqueIndexName.toLowerCase(),
+  );
+}
+
+/// Messaggio friendly frozen se duplicate CF/email; altrimenti `null`.
+String? friendlyStudentWriteError(Object error) {
+  if (isDuplicateStudentFiscalCodeError(error)) {
+    return StudentFiscalCodeWriteError.userMessage;
+  }
+  if (isDuplicateStudentEmailError(error)) {
+    return StudentEmailWriteError.userMessage;
+  }
+  return friendlyStudentsSchemaMismatchError(error);
+}
 
 /// Schema students non allineato (es. staging senza colonne anagrafiche di produzione).
 String? friendlyStudentsSchemaMismatchError(Object error) {

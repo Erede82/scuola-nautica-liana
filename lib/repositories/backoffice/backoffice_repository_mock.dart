@@ -165,6 +165,16 @@ class BackofficeRepositoryMock implements BackofficeRepository {
   }
 
   @override
+  Future<StudentProfile?> findStudentProfileByEmail(String email) async {
+    final em = email.trim().toLowerCase();
+    if (em.isEmpty) return null;
+    for (final p in _store.profiles) {
+      if ((p.email ?? '').trim().toLowerCase() == em) return p;
+    }
+    return null;
+  }
+
+  @override
   Future<StudentAppAccessEmailPrecheck> precheckStudentAppAccessEmail({
     required String email,
     StudentId? studentId,

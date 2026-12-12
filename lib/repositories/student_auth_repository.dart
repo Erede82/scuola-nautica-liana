@@ -25,6 +25,10 @@ abstract class StudentAuthRepository {
   /// Esito: `null` = richiesta accettata; altrimenti messaggio errore da mostrare.
   Future<String?> requestPasswordReset({required String email});
 
+  /// Reinvio email di conferma registrazione (signup). `null` = accettato dal server
+  /// (non implica consegna inbox). Gestisce 429 con messaggio countdown.
+  Future<String?> resendSignupConfirmation({required String email});
+
   /// Imposta nuova password dopo link recovery/invito (sessione recovery richiesta).
   /// Esito: `null` = ok; altrimenti messaggio errore.
   Future<String?> updatePassword({required String newPassword});

@@ -33,7 +33,7 @@ Map<String, dynamic> studentAnagraficaUpdatePayload({
   required String phoneCountryIso2,
   required String? email,
 }) {
-  final em = email?.trim();
+  final em = email?.trim().toLowerCase();
   return <String, dynamic>{
     'first_name': firstName,
     'last_name': lastName,

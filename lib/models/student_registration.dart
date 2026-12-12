@@ -32,14 +32,27 @@ class StudentRegistrationResult {
     required this.success,
     this.errorMessage,
     this.session,
+    this.pendingEmailConfirmation = false,
+    this.pendingEmail,
   });
 
   final bool success;
   final String? errorMessage;
   final StudentSession? session;
 
+  /// Account creato: serve conferma email (nessuna sessione). Non è un errore.
+  final bool pendingEmailConfirmation;
+  final String? pendingEmail;
+
   factory StudentRegistrationResult.ok(StudentSession session) =>
       StudentRegistrationResult._(success: true, session: session);
+
+  factory StudentRegistrationResult.pendingEmailConfirmation(String email) =>
+      StudentRegistrationResult._(
+        success: true,
+        pendingEmailConfirmation: true,
+        pendingEmail: email.trim().toLowerCase(),
+      );
 
   factory StudentRegistrationResult.error(String message) =>
       StudentRegistrationResult._(success: false, errorMessage: message);

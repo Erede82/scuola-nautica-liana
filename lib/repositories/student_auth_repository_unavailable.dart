@@ -39,6 +39,11 @@ class StudentAuthRepositoryUnavailable implements StudentAuthRepository {
   }
 
   @override
+  Future<String?> resendSignupConfirmation({required String email}) async {
+    return _msg;
+  }
+
+  @override
   Future<String?> updatePassword({required String newPassword}) async {
     return _msg;
   }

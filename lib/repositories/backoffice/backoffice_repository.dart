@@ -119,6 +119,9 @@ abstract class BackofficeRepository {
     StudentId? studentId,
   });
 
+  /// Cerca anagrafica per email (staff). Match case-insensitive. Nessun Auth write.
+  Future<StudentProfile?> findStudentProfileByEmail(String email);
+
   /// Crea utente Auth lato server (Edge Function) e collega `students.user_id` via RPC.
   ///
   /// Default: [StudentAppAccessDeliveryMode.emailInvite] (nessuna password in chiaro).

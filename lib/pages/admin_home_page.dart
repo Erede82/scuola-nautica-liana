@@ -152,6 +152,15 @@ class AdminHomePage extends StatelessWidget {
     );
     final openId = result?.studentIdToOpen;
     if (!context.mounted || openId == null) return;
+    // Apertura anagrafica esistente: Scheda 360 diretta (ignora filtro Ordinari/Test).
+    if (result!.openExistingStudentId != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Student360DirectPage(studentId: openId),
+        ),
+      );
+      return;
+    }
     _openManagementModule(
       context,
       _ManagementModuleKind.students,

@@ -110,6 +110,11 @@ class StudentAuthRepositoryMock implements StudentAuthRepository {
   }
 
   @override
+  Future<String?> resendSignupConfirmation({required String email}) async {
+    return 'Il reinvio conferma non è disponibile senza Supabase collegato.';
+  }
+
+  @override
   Future<String?> updatePassword({required String newPassword}) async {
     return 'Aggiornamento password non disponibile nel repository mock.';
   }

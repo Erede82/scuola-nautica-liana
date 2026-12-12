@@ -7,6 +7,7 @@ import '../models/student_registration.dart';
 import '../repositories/student_auth_registry.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/international_phone_field.dart';
+import 'registration_check_email_page.dart';
 
 /// Onboarding: registrazione con scelta esplicita del percorso di iscrizione.
 class StudentRegistrationPage extends StatefulWidget {
@@ -87,6 +88,15 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
       final result = await studentAuthRepository.register(req);
       if (!mounted) return;
 
+      if (result.success && result.pendingEmailConfirmation) {
+        final email = result.pendingEmail ?? _emailCtrl.text.trim().toLowerCase();
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => RegistrationCheckEmailPage(email: email),
+          ),
+        );
+        return;
+      }
       if (result.success && result.session != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

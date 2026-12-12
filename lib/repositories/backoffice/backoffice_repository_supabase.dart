@@ -458,8 +458,15 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
     }
     putNonEmpty(insertPayload, 'phone', phone);
     putNonEmpty(insertPayload, 'phone_country_iso2', phoneCountryIso2);
-    // Normalizza email in minuscolo (allineata ad Auth / precheck K.12B.12).
-    putNonEmpty(insertPayload, 'email', email?.trim().toLowerCase());
+    // Normalizza email in minuscolo (allineata ad Auth / UNIQUE K.12B.13).
+    final emailNorm = email?.trim().toLowerCase();
+    putNonEmpty(insertPayload, 'email', emailNorm);
+    if (emailNorm != null && emailNorm.isNotEmpty && emailNorm.contains('@')) {
+      final existing = await findStudentProfileByEmail(emailNorm);
+      if (existing != null) {
+        throw StateError(StudentEmailWriteError.userMessage);
+      }
+    }
     final normalizedFiscal = fiscalCode == null
         ? null
         : CodiceFiscale.normalizza(fiscalCode);
@@ -753,6 +760,34 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
       );
     }
     return _humanizeAppAccessError('', e.status);
+  }
+
+  @override
+  Future<StudentProfile?> findStudentProfileByEmail(String email) async {
+    final em = email.trim().toLowerCase();
+    if (em.isEmpty || !em.contains('@')) return null;
+    try {
+      final rows = await _client
+          .from('students')
+          .select()
+          .ilike('email', em)
+          .limit(10);
+      if (rows is! List || rows.isEmpty) return null;
+      for (final raw in rows) {
+        if (raw is! Map) continue;
+        final map = Map<String, dynamic>.from(raw);
+        final rowEmail = (map['email']?.toString() ?? '').trim().toLowerCase();
+        if (rowEmail != em) continue;
+        try {
+          return mapStudentRowToProfile(StudentRow.fromJson(map));
+        } catch (_) {
+          continue;
+        }
+      }
+      return null;
+    } on PostgrestException catch (e) {
+      throw StateError(e.message);
+    }
   }
 
   @override

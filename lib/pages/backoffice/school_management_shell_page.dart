@@ -150,6 +150,11 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
     );
     final openId = result?.studentIdToOpen;
     if (!mounted || openId == null) return;
+    // Esistente: apri 360 diretta (non dipende dal filtro elenco Ordinari/Test).
+    if (result!.openExistingStudentId != null) {
+      await _openStudent360Route(openId);
+      return;
+    }
     await openStudentAfterCreate(openId);
   }
 
@@ -180,6 +185,20 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
           bootstrapMatched = true;
         }
         _bootstrapFocusConsumed = true;
+      }
+
+      // Pending fuori filtro (es. TEST con filtro Ordinari): apri comunque la 360.
+      if (pending != null &&
+          nextSel != pending &&
+          !list.any((p) => p.id == pending)) {
+        setState(() {
+          _profiles = list;
+          _listLoading = false;
+        });
+        if (mounted && gen == _profilesLoadGen) {
+          await _openStudent360Route(pending);
+        }
+        return;
       }
 
       final narrow = MediaQuery.sizeOf(context).width < 880;

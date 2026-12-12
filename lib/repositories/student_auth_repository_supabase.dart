@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_config.dart';
 import '../data/supabase/dto/backoffice_rows.dart';
 import '../data/supabase/mappers/backoffice_row_mappers.dart';
+import '../domain/anagrafica/student_email_write_error.dart';
 import '../domain/course_taxonomy.dart';
 import '../domain/enrollment_content_mapping.dart';
 import '../models/student_registration.dart';
@@ -46,6 +47,20 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
         email: email,
         password: request.password,
         emailRedirectTo: SupabaseConfig.passwordSetupRedirectUrl,
+        data: <String, dynamic>{
+          'liana_pending_register': true,
+          'first_name': request.firstName.trim(),
+          'last_name': request.lastName.trim(),
+          'phone_e164': request.phone.trim(),
+          'phone_country_iso2': request.phoneCountryIso2.trim().toUpperCase(),
+          'enrolled_course_path': EnrollmentCoursePathStorage.toStorage(
+            request.enrolledCoursePath,
+          ),
+          'enrolled_license_category':
+              EnrollmentContentMapping.primaryLicenseCategory(
+                request.enrolledCoursePath,
+              ).name,
+        },
       );
 
       if (authRes.user == null) {
@@ -63,11 +78,8 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       if (authRes.session == null) {
         _regLog('2 session null', 'conferma email richiesta — signOut locale');
         await _safeSignOut();
-        return StudentRegistrationResult.error(
-          'Registrazione avviata: controlla la tua email per confermare l’account, '
-          'poi accedi. Se la conferma email è disattivata nel progetto Supabase, '
-          'contatta l’amministratore.',
-        );
+        // Non è un errore: UX post-registrazione (check email / reinvio).
+        return StudentRegistrationResult.pendingEmailConfirmation(email);
       }
 
       try {
@@ -200,6 +212,10 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       studentSession = null;
     }
 
+    if (studentSession == null) {
+      studentSession = await _tryCompletePendingRegisterFromMetadata();
+    }
+
     if (studentSession != null) {
       applyStudentSession(studentSession);
       await syncStudyAccessFromSupabaseForStudent(studentSession.studentId);
@@ -231,7 +247,8 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
         clearStudentSession();
         return;
       }
-      final session = await _hydrateFromCurrentAuth();
+      var session = await _hydrateFromCurrentAuth();
+      session ??= await _tryCompletePendingRegisterFromMetadata();
       if (session != null) {
         applyStudentSession(session);
         await syncStudyAccessFromSupabaseForStudent(session.studentId);
@@ -278,6 +295,27 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       return _mapPasswordResetError(err);
     } catch (_) {
       return 'Impossibile inviare l’email. Verifica la rete e riprova.';
+    }
+  }
+
+  @override
+  Future<String?> resendSignupConfirmation({required String email}) async {
+    final e = email.trim().toLowerCase();
+    if (e.isEmpty) {
+      return 'Inserisci l’email.';
+    }
+    try {
+      await _client.auth.resend(
+        type: OtpType.signup,
+        email: e,
+        emailRedirectTo: SupabaseConfig.passwordSetupRedirectUrl,
+      );
+      // Accettato dal server Auth/SMTP — non implica consegna inbox.
+      return null;
+    } on AuthException catch (err) {
+      return _mapPasswordResetError(err);
+    } catch (_) {
+      return 'Impossibile reinviare l’email. Verifica la rete e riprova.';
     }
   }
 
@@ -334,6 +372,58 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       'code=${e.code} message=${e.message} details=${e.details} hint=${e.hint}',
     );
     debugPrint('$prefix | stackTrace: $st');
+  }
+
+  /// Completa `register_student_app_e164` dopo conferma email (metadata signUp).
+  Future<StudentSession?> _tryCompletePendingRegisterFromMetadata() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return null;
+    final meta = user.userMetadata ?? const <String, dynamic>{};
+    if (meta['liana_pending_register'] != true) return null;
+    final first = (meta['first_name']?.toString() ?? '').trim();
+    final last = (meta['last_name']?.toString() ?? '').trim();
+    final phone = (meta['phone_e164']?.toString() ?? '').trim();
+    final iso2 = (meta['phone_country_iso2']?.toString() ?? '').trim().toUpperCase();
+    final path = (meta['enrolled_course_path']?.toString() ?? '').trim();
+    final lic = (meta['enrolled_license_category']?.toString() ?? '').trim();
+    final email = (user.email ?? '').trim().toLowerCase();
+    if (first.isEmpty ||
+        last.isEmpty ||
+        phone.isEmpty ||
+        iso2.isEmpty ||
+        path.isEmpty ||
+        lic.isEmpty ||
+        email.isEmpty) {
+      return null;
+    }
+    try {
+      _logSignIn('pending_register rpc start');
+      await _client.rpc(
+        'register_student_app_e164',
+        params: {
+          'p_first_name': first,
+          'p_last_name': last,
+          'p_phone_e164': phone,
+          'p_phone_country_iso2': iso2,
+          'p_email': email,
+          'p_enrolled_course_path': path,
+          'p_enrolled_license_category': lic,
+        },
+      );
+      try {
+        await _client.auth.updateUser(
+          UserAttributes(
+            data: <String, dynamic>{'liana_pending_register': false},
+          ),
+        );
+      } catch (e, st) {
+        debugPrint('clear liana_pending_register: $e\n$st');
+      }
+      return await _hydrateFromCurrentAuth();
+    } catch (e, st) {
+      _logSignIn('pending_register FAILED', '$e\n$st');
+      return null;
+    }
   }
 
   Future<StudentSession?> _hydrateFromCurrentAuth() async {
@@ -408,7 +498,9 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
     }
     if (msg.contains('user already registered') ||
         msg.contains('already registered')) {
-      return 'Questa email è già registrata. Accedi o usa il recupero password.';
+      // Anti-enumerazione: non conferma esistenza; invita ad accedere/recovery.
+      return 'Se hai già un account, accedi oppure usa il recupero password. '
+          'Altrimenti riprova tra poco.';
     }
     if (msg.contains('jwt') || msg.contains('token')) {
       return 'Errore auth Supabase: ${e.message}';
@@ -428,6 +520,13 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       }
       if (m.contains('student_already_registered')) {
         return 'Profilo già registrato per questo account.';
+      }
+      if (StudentEmailWriteError.matchesViolation(
+        code: code,
+        message: e.message,
+        details: e.details,
+      )) {
+        return StudentEmailWriteError.publicUserMessage;
       }
       if (m.contains('invalid_enrolled')) {
         return 'Percorso di iscrizione non valido.';
