@@ -70,15 +70,30 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
         );
       }
 
+      final identities = authRes.user!.identities;
+      final hasSession = authRes.session != null;
       _regLog(
         '1 signUp ok',
-        'userId=${authRes.user!.id} session=${authRes.session != null}',
+        'userId=${authRes.user!.id} session=$hasSession '
+        'identities=${identities?.length ?? 'null'}',
       );
 
-      if (authRes.session == null) {
-        _regLog('2 session null', 'conferma email richiesta — signOut locale');
+      if (!hasSession) {
         await _safeSignOut();
-        // Non è un errore: UX post-registrazione (check email / reinvio).
+        // GoTrue anti-enum: email già confermata → identities vuote, nessuna
+        // nuova email di registrazione. Non aprire «Controlla la posta».
+        if (isObfuscatedExistingAuthSignup(
+          hasSession: false,
+          identities: identities,
+        )) {
+          _regLog(
+            '2 obfuscated existing',
+            'identities empty — guidance accesso/recovery',
+          );
+          return StudentRegistrationResult.accountAccessGuidance(email);
+        }
+        _regLog('2 session null', 'conferma email richiesta — signOut locale');
+        // Account nuovo (o non confermato con resend reale): check-email OK.
         return StudentRegistrationResult.pendingEmailConfirmation(email);
       }
 
@@ -163,6 +178,9 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       return StudentRegistrationResult.ok(session);
     } on AuthException catch (e, st) {
       _regLog('AuthException', '${e.message} (code=${e.statusCode})\n$st');
+      if (_isAlreadyRegisteredAuthError(e)) {
+        return StudentRegistrationResult.accountAccessGuidance(email);
+      }
       return StudentRegistrationResult.error(_mapAuthError(e));
     } catch (e, st) {
       _regLog('register FATAL (fuori dai passi noti)', '$e\n$st');
@@ -173,6 +191,14 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
     } finally {
       registrationInProgress.value = false;
     }
+  }
+
+  bool _isAlreadyRegisteredAuthError(AuthException e) {
+    final msg = e.message.toLowerCase();
+    return msg.contains('user already registered') ||
+        msg.contains('already registered') ||
+        msg.contains('email_exists') ||
+        msg.contains('user_already_exists');
   }
 
   @override

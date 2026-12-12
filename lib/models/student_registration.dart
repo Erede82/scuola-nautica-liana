@@ -26,6 +26,19 @@ class StudentRegistrationRequest {
   final EnrollmentCoursePath enrolledCoursePath;
 }
 
+/// Segnale GoTrue anti-enumerazione: signup su email già confermata.
+///
+/// Con conferma email attiva, Auth risponde 200 + `session == null` +
+/// `identities` vuote **senza** inviare una nuova email di registrazione.
+bool isObfuscatedExistingAuthSignup({
+  required bool hasSession,
+  required Iterable<Object?>? identities,
+}) {
+  if (hasSession) return false;
+  if (identities == null) return true;
+  return identities.isEmpty;
+}
+
 /// Esito registrazione — usato dal repository mock e futuro Supabase.
 class StudentRegistrationResult {
   const StudentRegistrationResult._({
@@ -33,6 +46,7 @@ class StudentRegistrationResult {
     this.errorMessage,
     this.session,
     this.pendingEmailConfirmation = false,
+    this.accountAccessGuidance = false,
     this.pendingEmail,
   });
 
@@ -40,8 +54,12 @@ class StudentRegistrationResult {
   final String? errorMessage;
   final StudentSession? session;
 
-  /// Account creato: serve conferma email (nessuna sessione). Non è un errore.
+  /// Account **nuovo** creato: serve conferma email (nessuna sessione). Non è un errore.
   final bool pendingEmailConfirmation;
+
+  /// Signup obfuscato / email già in Auth: non è una nuova registrazione.
+  /// UX: accesso + recovery + istruzioni conferma, senza dichiarare invio email.
+  final bool accountAccessGuidance;
   final String? pendingEmail;
 
   factory StudentRegistrationResult.ok(StudentSession session) =>
@@ -51,6 +69,13 @@ class StudentRegistrationResult {
       StudentRegistrationResult._(
         success: true,
         pendingEmailConfirmation: true,
+        pendingEmail: email.trim().toLowerCase(),
+      );
+
+  factory StudentRegistrationResult.accountAccessGuidance(String email) =>
+      StudentRegistrationResult._(
+        success: false,
+        accountAccessGuidance: true,
         pendingEmail: email.trim().toLowerCase(),
       );
 

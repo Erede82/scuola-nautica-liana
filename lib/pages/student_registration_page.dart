@@ -7,6 +7,7 @@ import '../models/student_registration.dart';
 import '../repositories/student_auth_registry.dart';
 import '../theme/app_visual_tokens.dart';
 import '../widgets/international_phone_field.dart';
+import 'registration_account_guidance_page.dart';
 import 'registration_check_email_page.dart';
 
 /// Onboarding: registrazione con scelta esplicita del percorso di iscrizione.
@@ -88,8 +89,17 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
       final result = await studentAuthRepository.register(req);
       if (!mounted) return;
 
+      final email =
+          result.pendingEmail ?? _emailCtrl.text.trim().toLowerCase();
+      if (result.accountAccessGuidance) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => RegistrationAccountGuidancePage(email: email),
+          ),
+        );
+        return;
+      }
       if (result.success && result.pendingEmailConfirmation) {
-        final email = result.pendingEmail ?? _emailCtrl.text.trim().toLowerCase();
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => RegistrationCheckEmailPage(email: email),
