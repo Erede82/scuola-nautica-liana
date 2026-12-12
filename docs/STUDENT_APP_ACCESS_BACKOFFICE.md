@@ -45,6 +45,10 @@ La Edge Function **normalizza** l’email nel body (`trim`, `lowercase`, control
    `supabase functions deploy create-student-app-access`  
    Valutare `--no-verify-jwt` se la function valida lei il Bearer (come in questo template).
 3. Variabili: su hosting Supabase, `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_URL` sono tipicamente già disponibili; la function usa anche `SUPABASE_ANON_KEY` per risolvere il chiamante con lo stesso JWT del client.
+4. Redirect password_setup (Edge `create-student-app-access` + `student-auth-email`): secret **`LIANA_AUTH_REDIRECT_HOST`**
+   - staging: `app-rc.autoscuolaliana.it`
+   - produzione: `nautica.autoscuolaliana.it`
+   Fallback automatico dal project ref in `SUPABASE_URL`. Il client non può forzare host arbitrari: l’URL finale è sempre `https://<host>/?liana_auth=password_setup`.
 
 ## Collegamento Flutter (futuro)
 

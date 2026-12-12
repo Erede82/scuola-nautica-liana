@@ -3,6 +3,7 @@
 // Dettagli: docs/STUDENT_APP_ACCESS_BACKOFFICE.md
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { sanitizePasswordSetupRedirect } from "../_shared/auth_redirect.ts";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -60,22 +61,6 @@ function normalizeDeliveryMode(raw: unknown): DeliveryMode {
   return "email_invite";
 }
 
-/** Staging/RC: solo app-rc (+ marker password_setup). Mai prod/nautica da questo gate. */
-const DEFAULT_RC_REDIRECT =
-  "https://app-rc.autoscuolaliana.it/?liana_auth=password_setup";
-
-function sanitizeRedirectTo(raw: string | undefined): string {
-  const s = (raw ?? "").trim();
-  if (!s) return DEFAULT_RC_REDIRECT;
-  try {
-    const u = new URL(s);
-    if (u.protocol !== "https:") return DEFAULT_RC_REDIRECT;
-    if (u.hostname !== "app-rc.autoscuolaliana.it") return DEFAULT_RC_REDIRECT;
-    return u.toString();
-  } catch {
-    return DEFAULT_RC_REDIRECT;
-  }
-}
 
 async function findAuthUserIdByEmail(
   // deno-lint-ignore no-explicit-any
@@ -189,7 +174,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const studentId = body.studentId?.trim();
   const emailNormalized = normalizeEmailInput(body.email);
   const deliveryMode = normalizeDeliveryMode(body.deliveryMode);
-  const redirectTo = sanitizeRedirectTo(body.redirectTo);
+  const redirectTo = sanitizePasswordSetupRedirect(body.redirectTo);
 
   if (!studentId) {
     return jsonResponse({ success: false, error: "studentId is required" }, 400);

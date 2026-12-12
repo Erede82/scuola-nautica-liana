@@ -4,6 +4,7 @@
 // Mai password in chiaro. Non dichiara inviato se il provider fallisce.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { sanitizePasswordSetupRedirect } from "../_shared/auth_redirect.ts";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -33,23 +34,6 @@ function jsonResponse(
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-}
-
-/** Staging/RC: solo app-rc (+ marker password_setup). Mai prod/nautica da questo gate. */
-const DEFAULT_RC_REDIRECT =
-  "https://app-rc.autoscuolaliana.it/?liana_auth=password_setup";
-
-function sanitizeRedirectTo(raw: string | undefined): string {
-  const s = (raw ?? "").trim();
-  if (!s) return DEFAULT_RC_REDIRECT;
-  try {
-    const u = new URL(s);
-    if (u.protocol !== "https:") return DEFAULT_RC_REDIRECT;
-    if (u.hostname !== "app-rc.autoscuolaliana.it") return DEFAULT_RC_REDIRECT;
-    return u.toString();
-  } catch {
-    return DEFAULT_RC_REDIRECT;
-  }
 }
 
 function checkRateLimit(key: string): boolean {
@@ -127,7 +111,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const action = body.action;
   const studentId = body.studentId?.trim();
-  const redirectTo = sanitizeRedirectTo(body.redirectTo);
+  const redirectTo = sanitizePasswordSetupRedirect(body.redirectTo);
 
   if (action !== "resend_activation" && action !== "send_recovery") {
     return jsonResponse(
