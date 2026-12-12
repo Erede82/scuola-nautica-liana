@@ -326,12 +326,18 @@ async function sendRecoverEmail(args: {
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     console.error("recover failed:", res.status, text.slice(0, 200));
+    const lower = text.toLowerCase();
+    const rateLimited =
+      res.status === 429 ||
+      lower.includes("over_email_send_rate_limit") ||
+      lower.includes("only request this after");
     return {
       ok: false,
-      error:
-        res.status >= 500
-          ? "Provider email non disponibile. Riprova più tardi."
-          : "Invio recupero password non riuscito.",
+      error: rateLimited
+        ? "Troppe richieste email. Attendi circa un minuto e riprova."
+        : res.status >= 500
+        ? "Provider email non disponibile. Riprova più tardi."
+        : "Invio recupero password non riuscito.",
       status: res.status >= 400 && res.status < 600 ? res.status : 502,
     };
   }
@@ -362,9 +368,16 @@ async function sendResendSignup(args: {
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     console.error("resend signup failed:", res.status, text.slice(0, 200));
+    const lower = text.toLowerCase();
+    const rateLimited =
+      res.status === 429 ||
+      lower.includes("over_email_send_rate_limit") ||
+      lower.includes("only request this after");
     return {
       ok: false,
-      error: "Reinvio attivazione non riuscito.",
+      error: rateLimited
+        ? "Troppe richieste email. Attendi circa un minuto e riprova."
+        : "Reinvio attivazione non riuscito.",
       status: res.status >= 400 && res.status < 600 ? res.status : 502,
     };
   }

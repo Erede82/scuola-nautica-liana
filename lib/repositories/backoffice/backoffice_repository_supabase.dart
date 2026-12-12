@@ -626,6 +626,12 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
 
   String _humanizeAppAccessError(String raw, int status) {
     final low = raw.toLowerCase();
+    if (status == 429 ||
+        low.contains('over_email_send_rate_limit') ||
+        low.contains('troppe richieste email') ||
+        low.contains('only request this after')) {
+      return 'Troppe richieste email. Attendi circa un minuto e riprova.';
+    }
     if (low.contains('already') ||
         low.contains('registered') ||
         low.contains('exists') ||

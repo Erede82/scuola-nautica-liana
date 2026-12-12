@@ -272,9 +272,10 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
         e,
         redirectTo: SupabaseConfig.passwordSetupRedirectUrl,
       );
+      // Risposta neutra anche se l’indirizzo non esiste (anti-enumerazione).
       return null;
     } on AuthException catch (err) {
-      return _mapAuthError(err);
+      return _mapPasswordResetError(err);
     } catch (_) {
       return 'Impossibile inviare l’email. Verifica la rete e riprova.';
     }
@@ -370,6 +371,24 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       );
       rethrow;
     }
+  }
+
+  /// Errori invio recovery: non riusare messaggi di login (evita falsi "credenziali").
+  String _mapPasswordResetError(AuthException e) {
+    final msg = e.message.toLowerCase();
+    final code = (e.statusCode ?? '').toString();
+    if (code == '429' ||
+        msg.contains('over_email_send_rate_limit') ||
+        msg.contains('only request this after') ||
+        msg.contains('for security purposes')) {
+      return 'Troppe richieste email. Attendi circa un minuto e riprova.';
+    }
+    if (code.startsWith('5') ||
+        msg.contains('smtp') ||
+        (msg.contains('mail') && msg.contains('send'))) {
+      return 'Provider email non disponibile. Riprova più tardi.';
+    }
+    return 'Impossibile inviare l’email adesso. Riprova tra poco.';
   }
 
   String _mapAuthError(AuthException e) {
