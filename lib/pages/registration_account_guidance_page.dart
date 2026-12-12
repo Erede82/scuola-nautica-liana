@@ -235,9 +235,12 @@ class RegistrationAccountGuidancePage extends StatelessWidget {
                       TextButton(
                         key: const ValueKey('registration-guidance-home'),
                         onPressed: () {
-                          // Torna alla Welcome (root stack). Nessun submit/email.
-                          Navigator.of(context).popUntil(
-                            (route) => route.isFirst,
+                          // Welcome pubblica: reset stack+hash come Accedi→/login.
+                          // popUntil(isFirst) lascia spesso #/register dopo
+                          // pushReplacement dalla registrazione.
+                          Navigator.of(context).pushNamedAndRemoveUntil(
+                            '/',
+                            (route) => false,
                           );
                         },
                         style: TextButton.styleFrom(
