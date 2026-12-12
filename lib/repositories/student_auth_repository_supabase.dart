@@ -35,6 +35,12 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
   Future<StudentRegistrationResult> register(
     StudentRegistrationRequest request,
   ) async {
+    final validationError =
+        StudentRegistrationValidators.validateRequest(request);
+    if (validationError != null) {
+      return StudentRegistrationResult.error(validationError);
+    }
+
     final email = request.email.trim().toLowerCase();
 
     // Evita che AppAuthGate forzi il logout nella finestra tra signUp e

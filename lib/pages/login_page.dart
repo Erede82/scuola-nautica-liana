@@ -16,7 +16,6 @@ import '../widgets/branded_app_bar_title.dart';
 import 'accedi_da_pc_admin_page.dart';
 import 'accedi_da_pc_page.dart' show showAccediDaPcBottomSheet;
 import 'forgot_password_page.dart';
-import 'student_registration_page.dart';
 
 /// Accesso con email e password.
 class LoginPage extends StatefulWidget {
@@ -57,7 +56,6 @@ class _LoginPageState extends State<LoginPage> {
   final _passwordFocus = FocusNode(debugLabel: 'login_password');
   final _visibilityFocus = FocusNode(debugLabel: 'login_password_visibility');
   final _submitFocus = FocusNode(debugLabel: 'login_submit');
-  final _registerFocus = FocusNode(debugLabel: 'login_create_account');
   final _forgotFocus = FocusNode(debugLabel: 'login_forgot_password');
   final GlobalKey _loginBackKey = GlobalKey();
 
@@ -114,7 +112,6 @@ class _LoginPageState extends State<LoginPage> {
     _passwordFocus.dispose();
     _visibilityFocus.dispose();
     _submitFocus.dispose();
-    _registerFocus.dispose();
     _forgotFocus.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
@@ -219,7 +216,7 @@ class _LoginPageState extends State<LoginPage> {
     // Login pending: consuma Enter anche dopo unfocus (niente Back/ActivateIntent).
     if (_loading) return KeyEventResult.handled;
 
-    // Non rubare Enter a Accedi / visibility / Registrati / Forgot / Back.
+    // Non rubare Enter a Accedi / visibility / Forgot / Back.
     if (!_emailFocus.hasFocus && !_passwordFocus.hasFocus) {
       return KeyEventResult.ignored;
     }
@@ -736,71 +733,60 @@ class _LoginPageState extends State<LoginPage> {
               )
             : const Text('Accedi'),
       ),
-      const SizedBox(height: 14),
-      OutlinedButton(
-        key: const Key('login_create_account'),
-        focusNode: _registerFocus,
-        onPressed: _loading
-            ? null
-            : () {
-                Navigator.push<void>(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => const StudentRegistrationPage(),
-                  ),
-                );
-              },
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-        child: const Text('Crea account'),
-      ),
-      const SizedBox(height: 10),
-      // QR allievo: create audience=student. Non aprire il gestionale.
-      Center(
-        child: TextButton.icon(
-          key: const Key('login_qr_code'),
-          onPressed: _loading ? null : () => showAccediDaPcBottomSheet(context),
-          icon: Icon(
-            Icons.qr_code_2_rounded,
-            color: _primaryColor.withValues(alpha: 0.9),
-            size: 22,
+      const SizedBox(height: 22),
+      _OrDivider(textTheme: textTheme),
+      const SizedBox(height: 18),
+      // QR allievo: create audience=student. Flusso esistente invariato.
+      OutlinedButton.icon(
+        key: const Key('login_qr_code'),
+        onPressed: _loading ? null : () => showAccediDaPcBottomSheet(context),
+        icon: Icon(
+          Icons.qr_code_2_rounded,
+          color: _primaryColor.withValues(alpha: 0.95),
+          size: 22,
+        ),
+        label: Text(
+          'Accedi con QR Code',
+          style: textTheme.labelLarge?.copyWith(
+            color: _primaryColor,
+            fontWeight: FontWeight.w700,
           ),
-          label: Text(
-            'Mostra QR allievi sul PC',
-            style: textTheme.labelLarge?.copyWith(
-              color: _primaryColor,
-              fontWeight: FontWeight.w700,
-            ),
+        ),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          foregroundColor: _primaryColor,
+          side: BorderSide(color: _primaryColor.withValues(alpha: 0.55)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
           ),
         ),
       ),
       // QR gestionale: create admin (anon). Approve solo da cellulare
       // school_admin + MFA. Esposto in login perché il computer non è ancora autenticato.
       if (DeviceLoginAdminQrConfig.enabled) ...[
-        const SizedBox(height: 4),
-        Center(
-          child: TextButton.icon(
-            key: const Key('login_admin_qr_code'),
-            onPressed: _loading
-                ? null
-                : () {
-                    Navigator.push<void>(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AccediDaPcAdminPage(),
-                      ),
-                    );
-                  },
-            icon: Icon(
-              Icons.desktop_windows_rounded,
-              color: _primaryColor.withValues(alpha: 0.9),
-              size: 22,
-            ),
-            label: Text(
-              'Mostra QR gestionale sul PC',
-              style: textTheme.labelLarge?.copyWith(
-                color: _primaryColor,
-                fontWeight: FontWeight.w800,
-              ),
+        const SizedBox(height: 10),
+        TextButton.icon(
+          key: const Key('login_admin_qr_code'),
+          onPressed: _loading
+              ? null
+              : () {
+                  Navigator.push<void>(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AccediDaPcAdminPage(),
+                    ),
+                  );
+                },
+          icon: Icon(
+            Icons.desktop_windows_rounded,
+            color: _primaryColor.withValues(alpha: 0.9),
+            size: 20,
+          ),
+          label: Text(
+            'Mostra QR gestionale sul PC',
+            style: textTheme.labelLarge?.copyWith(
+              color: _primaryColor,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -825,6 +811,40 @@ class _LoginPageState extends State<LoginPage> {
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: _primaryColor, width: 1.4),
       ),
+    );
+  }
+}
+
+class _OrDivider extends StatelessWidget {
+  const _OrDivider({required this.textTheme});
+
+  final TextTheme textTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = Expanded(
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: AppVisual.border.withValues(alpha: 0.85),
+      ),
+    );
+    return Row(
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Text(
+            'oppure',
+            style: textTheme.labelMedium?.copyWith(
+              color: AppVisual.inkMuted,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ),
+        line,
+      ],
     );
   }
 }

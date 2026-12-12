@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_branding.dart';
 import '../domain/course_taxonomy.dart';
-import '../domain/international_phone.dart';
+import '../domain/international_phone.dart' show InternationalPhoneValue;
 import '../models/student_registration.dart';
 import '../repositories/student_auth_registry.dart';
 import '../theme/app_visual_tokens.dart';
@@ -29,6 +29,7 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
   InternationalPhoneValue? _phoneValue;
 
   EnrollmentCoursePath? _selectedPath;
+  String? _pathError;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _submitting = false;
@@ -49,34 +50,21 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
     super.dispose();
   }
 
-  static final _emailRegex = RegExp(
-    r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$',
-  );
-
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
-    if (!_formKey.currentState!.validate()) return;
-    if (_selectedPath == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Seleziona il percorso di iscrizione per continuare.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    final pathOk = _selectedPath != null;
+    setState(() {
+      _pathError = pathOk ? null : 'Seleziona il percorso di iscrizione.';
+    });
+    final formOk = _formKey.currentState!.validate();
+    if (!pathOk || !formOk) return;
+    if (_phoneValue == null) {
+      // Il PhoneFormField ha già l’errore sotto campo; blocca comunque.
       return;
     }
 
     setState(() => _submitting = true);
     try {
-      if (_phoneValue == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(InternationalPhoneValidationResult.emptyMessage),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        return;
-      }
       final req = StudentRegistrationRequest(
         firstName: _firstNameCtrl.text,
         lastName: _lastNameCtrl.text,
@@ -153,6 +141,7 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
       ),
       body: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
           children: [
@@ -205,10 +194,24 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
                 child: _EnrollmentPathSelectableCard(
                   path: path,
                   selected: _selectedPath == path,
-                  onTap: () => setState(() => _selectedPath = path),
+                  onTap: () => setState(() {
+                    _selectedPath = path;
+                    _pathError = null;
+                  }),
                 ),
               ),
             ),
+            if (_pathError != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                _pathError!,
+                key: const ValueKey('registration-path-error'),
+                style: textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             Text(
               'I tuoi dati',
@@ -219,52 +222,42 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
             ),
             const SizedBox(height: 14),
             TextFormField(
+              key: const ValueKey('registration-first-name'),
               controller: _firstNameCtrl,
               textCapitalization: TextCapitalization.words,
               decoration: _fieldDecoration('Nome'),
               textInputAction: TextInputAction.next,
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'Inserisci il nome.';
-                return null;
-              },
+              validator: StudentRegistrationValidators.firstName,
             ),
             const SizedBox(height: 12),
             TextFormField(
+              key: const ValueKey('registration-last-name'),
               controller: _lastNameCtrl,
               textCapitalization: TextCapitalization.words,
               decoration: _fieldDecoration('Cognome'),
               textInputAction: TextInputAction.next,
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) {
-                  return 'Inserisci il cognome.';
-                }
-                return null;
-              },
+              validator: StudentRegistrationValidators.lastName,
             ),
             const SizedBox(height: 12),
             InternationalPhoneField(
+              key: const ValueKey('registration-phone'),
               requiredField: true,
               decorationLabel: 'Cellulare',
               onValidChanged: (value) => _phoneValue = value,
             ),
             const SizedBox(height: 12),
             TextFormField(
+              key: const ValueKey('registration-email'),
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
               decoration: _fieldDecoration('Email'),
               textInputAction: TextInputAction.next,
-              validator: (v) {
-                final t = v?.trim() ?? '';
-                if (t.isEmpty) return 'Inserisci l’email.';
-                if (!_emailRegex.hasMatch(t)) {
-                  return 'Inserisci un’email valida.';
-                }
-                return null;
-              },
+              validator: StudentRegistrationValidators.email,
             ),
             const SizedBox(height: 12),
             TextFormField(
+              key: const ValueKey('registration-password'),
               controller: _passwordCtrl,
               obscureText: _obscurePassword,
               decoration: _fieldDecoration('Password').copyWith(
@@ -280,15 +273,11 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
                 ),
               ),
               textInputAction: TextInputAction.next,
-              validator: (v) {
-                if (v == null || v.length < 8) {
-                  return 'La password deve avere almeno 8 caratteri.';
-                }
-                return null;
-              },
+              validator: StudentRegistrationValidators.password,
             ),
             const SizedBox(height: 12),
             TextFormField(
+              key: const ValueKey('registration-confirm-password'),
               controller: _confirmPasswordCtrl,
               obscureText: _obscureConfirm,
               decoration: _fieldDecoration('Conferma password').copyWith(
@@ -305,15 +294,14 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
               ),
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _submit(),
-              validator: (v) {
-                if (v != _passwordCtrl.text) {
-                  return 'Le password non coincidono.';
-                }
-                return null;
-              },
+              validator: (v) => StudentRegistrationValidators.confirmPassword(
+                v,
+                _passwordCtrl.text,
+              ),
             ),
             const SizedBox(height: 28),
             FilledButton(
+              key: const ValueKey('registration-submit'),
               onPressed: _submitting ? null : _submit,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),

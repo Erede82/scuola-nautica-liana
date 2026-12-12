@@ -1,6 +1,76 @@
 import '../domain/course_taxonomy.dart';
 import 'student_session.dart';
 
+/// Validazione campi registrazione pubblica (UI + repository, pre-Auth).
+///
+/// Nessuna migration: solo controlli applicativi sui campi già previsti.
+abstract final class StudentRegistrationValidators {
+  static final emailRegex = RegExp(
+    r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$',
+  );
+
+  static final _e164Regex = RegExp(r'^\+[1-9][0-9]{7,14}$');
+  static final _iso2Regex = RegExp(r'^[A-Z]{2}$');
+
+  static String? firstName(String? raw) {
+    final t = raw?.trim() ?? '';
+    if (t.isEmpty) return 'Inserisci il nome.';
+    return null;
+  }
+
+  static String? lastName(String? raw) {
+    final t = raw?.trim() ?? '';
+    if (t.isEmpty) return 'Inserisci il cognome.';
+    return null;
+  }
+
+  static String? email(String? raw) {
+    final t = raw?.trim() ?? '';
+    if (t.isEmpty) return 'Inserisci l’email.';
+    if (!emailRegex.hasMatch(t)) return 'Inserisci un’email valida.';
+    return null;
+  }
+
+  static String? password(String? raw) {
+    if (raw == null || raw.isEmpty) return 'Inserisci la password.';
+    if (raw.trim().isEmpty) return 'Inserisci la password.';
+    if (raw.length < 8) {
+      return 'La password deve avere almeno 8 caratteri.';
+    }
+    return null;
+  }
+
+  static String? confirmPassword(String? raw, String password) {
+    if (raw == null || raw.isEmpty) return 'Conferma la password.';
+    if (raw != password) return 'Le password non coincidono.';
+    return null;
+  }
+
+  static String? phoneE164(String? raw) {
+    final t = raw?.trim() ?? '';
+    if (t.isEmpty) return 'Inserisci il cellulare.';
+    if (!_e164Regex.hasMatch(t)) return 'Inserisci un cellulare valido.';
+    return null;
+  }
+
+  static String? phoneCountryIso2(String? raw) {
+    final t = (raw ?? '').trim().toUpperCase();
+    if (t.isEmpty) return 'Seleziona il prefisso internazionale.';
+    if (!_iso2Regex.hasMatch(t)) return 'Prefisso paese non valido.';
+    return null;
+  }
+
+  /// Errore aggregato per blocco repository (primo campo invalido).
+  static String? validateRequest(StudentRegistrationRequest request) {
+    return firstName(request.firstName) ??
+        lastName(request.lastName) ??
+        phoneE164(request.phone) ??
+        phoneCountryIso2(request.phoneCountryIso2) ??
+        email(request.email) ??
+        password(request.password);
+  }
+}
+
 /// Dati inviati dal form di registrazione (prima della persistenza).
 class StudentRegistrationRequest {
   const StudentRegistrationRequest({

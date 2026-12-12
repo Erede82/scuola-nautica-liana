@@ -158,7 +158,9 @@ void main() {
         expect(find.byKey(const Key('login_submit')), findsOneWidget);
         expect(find.byKey(const Key('login_email_field')), findsOneWidget);
         expect(find.byKey(const Key('login_password_field')), findsOneWidget);
-        expect(find.byKey(const Key('login_create_account')), findsOneWidget);
+        expect(find.byKey(const Key('login_create_account')), findsNothing);
+        expect(find.byKey(const Key('login_qr_code')), findsOneWidget);
+        expect(find.text('oppure'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     });

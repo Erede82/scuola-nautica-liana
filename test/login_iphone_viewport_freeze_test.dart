@@ -29,6 +29,10 @@ class _FakeAuth implements StudentAuthRepository {
   Future<String?> requestPasswordReset({required String email}) async => null;
 
   @override
+  Future<String?> resendSignupConfirmation({required String email}) async =>
+      null;
+
+  @override
   Future<String?> updatePassword({required String newPassword}) async => null;
 
   @override

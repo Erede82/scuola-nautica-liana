@@ -11,7 +11,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('login_qr_code')), findsOneWidget);
-    expect(find.text('Mostra QR allievi sul PC'), findsOneWidget);
+    expect(find.text('Accedi con QR Code'), findsOneWidget);
+    expect(find.text('Crea account'), findsNothing);
+    expect(find.text('oppure'), findsOneWidget);
 
     if (DeviceLoginAdminQrConfig.enabled) {
       expect(find.byKey(const Key('login_admin_qr_code')), findsOneWidget);

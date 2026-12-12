@@ -25,6 +25,12 @@ class StudentAuthRepositoryMock implements StudentAuthRepository {
   Future<StudentRegistrationResult> register(
     StudentRegistrationRequest request,
   ) async {
+    final validationError =
+        StudentRegistrationValidators.validateRequest(request);
+    if (validationError != null) {
+      return StudentRegistrationResult.error(validationError);
+    }
+
     final email = request.email.trim().toLowerCase();
     if (_registeredPasswords.containsKey(email)) {
       return StudentRegistrationResult.error(

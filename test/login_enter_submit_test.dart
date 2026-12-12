@@ -48,6 +48,10 @@ class _FakeAuth implements StudentAuthRepository {
   Future<String?> requestPasswordReset({required String email}) async => null;
 
   @override
+  Future<String?> resendSignupConfirmation({required String email}) async =>
+      null;
+
+  @override
   Future<String?> updatePassword({required String newPassword}) async => null;
 
   @override
@@ -277,9 +281,7 @@ void main() {
       expect(find.byType(LoginPage), findsNothing);
     });
 
-    testWidgets('password Enter does not open Registrati / Forgot', (
-      tester,
-    ) async {
+    testWidgets('password Enter does not open Forgot / QR', (tester) async {
       final auth = _FakeAuth(
         result: StudentLoginResult.error('fail'),
       );
@@ -292,6 +294,7 @@ void main() {
       expect(find.byType(StudentRegistrationPage), findsNothing);
       expect(find.byType(ForgotPasswordPage), findsNothing);
       expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byKey(const Key('login_create_account')), findsNothing);
     });
 
     testWidgets('IME Done on password also submits once', (tester) async {
@@ -440,26 +443,14 @@ void main() {
       expect(find.byType(LoginPage), findsNothing);
     });
 
-    testWidgets('Registrati focus + Enter → only registration route', (
-      tester,
-    ) async {
+    testWidgets('login non espone Registrati / Crea account', (tester) async {
       final auth = _FakeAuth();
       await _pumpLogin(tester, auth: auth);
-
-      final register = find.byKey(const Key('login_create_account'));
-      await tester.ensureVisible(register);
-      final registerNode =
-          tester.widget<OutlinedButton>(register).focusNode!;
-      registerNode.requestFocus();
-      await tester.pump();
-      expect(registerNode.hasFocus, isTrue);
-
-      await _pressEnter(tester);
-      await tester.pumpAndSettle();
-
+      expect(find.byKey(const Key('login_create_account')), findsNothing);
+      expect(find.text('Crea account'), findsNothing);
+      expect(find.byKey(const Key('login_qr_code')), findsOneWidget);
+      expect(find.text('oppure'), findsOneWidget);
       expect(auth.signInCalls, 0);
-      expect(find.byType(StudentRegistrationPage), findsOneWidget);
-      expect(find.byType(ForgotPasswordPage), findsNothing);
     });
 
     testWidgets('Forgot focus + Enter → only forgot route', (tester) async {
