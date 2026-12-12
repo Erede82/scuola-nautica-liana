@@ -3,173 +3,240 @@ import 'package:flutter/material.dart';
 import '../constants/app_branding.dart';
 import '../theme/app_visual_tokens.dart';
 
-/// Post-signup pubblico quando Auth non ha creato un account nuovo
-/// (anti-enumerazione GoTrue: email già confermata / obfuscata).
+/// Post-signup: account già presente o esito obfuscato (anti-enum).
 ///
-/// Non dichiara «email inviata» né «email già registrata».
-/// Stato account esplicito solo dopo prova di possesso (accesso).
+/// Solo grafica/copy. Nessun invio email dichiarato.
 class RegistrationAccountGuidancePage extends StatelessWidget {
-  const RegistrationAccountGuidancePage({super.key, required this.email});
+  const RegistrationAccountGuidancePage({
+    super.key,
+    required this.email,
+    this.discloseExistingAccount = true,
+  });
 
   final String email;
+
+  /// `true` quando lo stato può essere comunicato in sicurezza (email già in Auth).
+  /// `false` per copy anti-enumerazione su path pubblico non verificato.
+  final bool discloseExistingAccount;
+
+  static const Color _ivory = Color(0xFFF7F3ED);
+  static const Color _blue = Color(0xFF005E83);
+  static const double _cardMaxWidth = 480;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final title = discloseExistingAccount
+        ? 'Email già registrata'
+        : 'Accedi o completa la registrazione';
+    final description = discloseExistingAccount
+        ? 'L’indirizzo email inserito è già associato a un account della nostra piattaforma.'
+        : 'Per continuare con l’indirizzo indicato, accedi al tuo account oppure recupera la password.';
+    final continueCopy = discloseExistingAccount
+        ? 'Per continuare il tuo percorso, accedi al tuo account oppure recupera la password.'
+        : 'Se hai già un account, accedi. Se non ricordi la password, usa il recupero. '
+            'Se stai completando una registrazione, controlla la posta già ricevuta.';
 
     return Scaffold(
-      backgroundColor: AppVisual.canvas,
-      appBar: AppBar(
-        title: const Text('Continua dall’accesso'),
-        backgroundColor: AppVisual.logoBlue,
-        foregroundColor: Colors.white,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 28, 24, 40),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Image.asset(
-                AppBranding.logoMarkBlue,
-                height: 72,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                semanticLabel: AppBranding.schoolName,
-                errorBuilder: (_, error, stackTrace) => Text(
-                  AppBranding.schoolName,
-                  style: textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppVisual.ink,
+      backgroundColor: _ivory,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final horizontal = constraints.maxWidth < 520 ? 20.0 : 28.0;
+            return Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(horizontal, 28, horizontal, 32),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _cardMaxWidth),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: AppVisual.border.withValues(alpha: 0.45),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.045),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(28, 32, 28, 28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Center(
+                                child: Image.asset(
+                                  AppBranding.logoScuolaNauticaLianaBlue,
+                                  height: 72,
+                                  fit: BoxFit.contain,
+                                  filterQuality: FilterQuality.high,
+                                  semanticLabel: AppBranding.schoolName,
+                                  errorBuilder: (_, error, stackTrace) =>
+                                      Image.asset(
+                                    AppBranding.logoMarkBlue,
+                                    height: 56,
+                                    fit: BoxFit.contain,
+                                    filterQuality: FilterQuality.high,
+                                    semanticLabel: AppBranding.schoolName,
+                                    errorBuilder: (_, e, st) => Text(
+                                      AppBranding.schoolName,
+                                      textAlign: TextAlign.center,
+                                      style: textTheme.titleLarge?.copyWith(
+                                        color: _blue,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 28),
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: textTheme.headlineSmall?.copyWith(
+                                  color: AppVisual.ink,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                description,
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: AppVisual.inkMuted,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: _ivory,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppVisual.border.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 12,
+                                  ),
+                                  child: Text(
+                                    email,
+                                    textAlign: TextAlign.center,
+                                    style: textTheme.titleSmall?.copyWith(
+                                      color: _blue,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Text(
+                                continueCopy,
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: AppVisual.ink.withValues(alpha: 0.88),
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 28),
+                              FilledButton(
+                                key: const ValueKey(
+                                  'registration-guidance-login',
+                                ),
+                                onPressed: () {
+                                  Navigator.of(context)
+                                      .pushNamedAndRemoveUntil(
+                                    '/login',
+                                    (route) => false,
+                                  );
+                                },
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(52),
+                                  backgroundColor: _blue,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                child: const Text('Accedi al tuo account'),
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                key: const ValueKey(
+                                  'registration-guidance-forgot',
+                                ),
+                                onPressed: () {
+                                  Navigator.of(context)
+                                      .pushNamed('/forgot-password');
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  foregroundColor: _blue,
+                                  side: BorderSide(
+                                    color: _blue.withValues(alpha: 0.55),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: _blue,
+                                  ),
+                                ),
+                                child: const Text('Recupera password'),
+                              ),
+                              const SizedBox(height: 22),
+                              Text(
+                                'Non hai ancora attivato il tuo account? '
+                                'Controlla l’email di conferma ricevuta in precedenza.',
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppVisual.inkMuted.withValues(
+                                    alpha: 0.9,
+                                  ),
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Text(
+                        'Quando il mare è calmo… traccia la rotta giusta.',
+                        textAlign: TextAlign.center,
+                        style: textTheme.titleMedium?.copyWith(
+                          color: AppVisual.inkMuted.withValues(alpha: 0.75),
+                          fontWeight: FontWeight.w400,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Usa l’accesso per questa email',
-              textAlign: TextAlign.center,
-              style: textTheme.headlineSmall?.copyWith(
-                color: AppVisual.ink,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Non è stata avviata una nuova registrazione per',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: AppVisual.ink.withValues(alpha: 0.85),
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              email,
-              textAlign: TextAlign.center,
-              style: textTheme.titleSmall?.copyWith(
-                color: AppVisual.logoBlueDeep,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 20),
-            _tipCard(
-              icon: Icons.login_outlined,
-              title: 'Accedi',
-              body:
-                  'Se hai già impostato la password, entra con email e password.',
-            ),
-            _tipCard(
-              icon: Icons.lock_reset_outlined,
-              title: 'Recupero password',
-              body:
-                  'Se non ricordi la password, richiedi il recupero dall’accesso. '
-                  'La richiesta parte solo quando la invii tu.',
-            ),
-            _tipCard(
-              icon: Icons.mark_email_unread_outlined,
-              title: 'Conferma ancora in sospeso?',
-              body:
-                  'Se non hai mai aperto il link di conferma, controlla la posta '
-                  '(anche spam) del messaggio precedente. Dopo la conferma, accedi.',
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              key: const ValueKey('registration-guidance-login'),
-              onPressed: () {
-                Navigator.of(context).pushNamedAndRemoveUntil(
-                  '/login',
-                  (route) => false,
-                );
-              },
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                backgroundColor: AppVisual.logoBlue,
-              ),
-              child: const Text('Vai all’accesso'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              key: const ValueKey('registration-guidance-forgot'),
-              onPressed: () {
-                Navigator.of(context).pushNamed('/forgot-password');
-              },
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: AppVisual.logoBlueDeep,
-              ),
-              child: const Text('Recupero password'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _tipCard({
-    required IconData icon,
-    required String title,
-    required String body,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppVisual.ivory,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppVisual.chipFill),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: AppVisual.logoBlue, size: 26),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: AppVisual.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      body,
-                      style: TextStyle(
-                        color: AppVisual.ink.withValues(alpha: 0.8),
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

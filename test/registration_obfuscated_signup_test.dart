@@ -47,8 +47,18 @@ void main() {
     );
     expect(r.success, isFalse);
     expect(r.accountAccessGuidance, isTrue);
+    expect(r.discloseExistingAccount, isTrue);
     expect(r.pendingEmailConfirmation, isFalse);
     expect(r.pendingEmail, 'dup@example.com');
     expect(r.session, isNull);
+  });
+
+  test('accountAccessGuidance anti-enum non disclose', () {
+    final r = StudentRegistrationResult.accountAccessGuidance(
+      'x@y.it',
+      discloseExistingAccount: false,
+    );
+    expect(r.accountAccessGuidance, isTrue);
+    expect(r.discloseExistingAccount, isFalse);
   });
 }

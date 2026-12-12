@@ -3,9 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:scuola_nautica_liana/pages/registration_account_guidance_page.dart';
 
 void main() {
-  testWidgets('guidance: accesso + recovery, senza falso invio email', (
-    tester,
-  ) async {
+  testWidgets('disclose: Email già registrata + CTA premium', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         routes: {
@@ -14,18 +12,47 @@ void main() {
         },
         home: const RegistrationAccountGuidancePage(
           email: 'prova@example.com',
+          discloseExistingAccount: true,
         ),
       ),
     );
 
-    expect(find.text('Continua dall’accesso'), findsOneWidget);
-    expect(find.textContaining('Non è stata avviata una nuova registrazione'), findsOneWidget);
+    expect(find.text('Email già registrata'), findsOneWidget);
+    expect(
+      find.textContaining('già associato a un account'),
+      findsOneWidget,
+    );
     expect(find.text('prova@example.com'), findsOneWidget);
-    expect(find.textContaining('email inviata'), findsNothing);
-    expect(find.textContaining('Email già registrata'), findsNothing);
+    expect(find.text('Accedi al tuo account'), findsOneWidget);
+    expect(find.text('Recupera password'), findsOneWidget);
+    expect(
+      find.textContaining('Non hai ancora attivato il tuo account?'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Quando il mare è calmo'),
+      findsOneWidget,
+    );
     expect(find.text('Controlla la posta'), findsNothing);
-    expect(find.byKey(const ValueKey('registration-guidance-login')), findsOneWidget);
-    expect(find.byKey(const ValueKey('registration-guidance-forgot')), findsOneWidget);
-    expect(find.text('Reinvia email di conferma'), findsNothing);
+    expect(find.textContaining('email inviata'), findsNothing);
+    expect(find.text('Continua dall’accesso'), findsNothing);
+    expect(find.byIcon(Icons.login_outlined), findsNothing);
+  });
+
+  testWidgets('anti-enum: Accedi o completa la registrazione', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: RegistrationAccountGuidancePage(
+          email: 'anon@example.com',
+          discloseExistingAccount: false,
+        ),
+      ),
+    );
+
+    expect(find.text('Accedi o completa la registrazione'), findsOneWidget);
+    expect(find.text('Email già registrata'), findsNothing);
+    expect(find.text('anon@example.com'), findsOneWidget);
+    expect(find.text('Accedi al tuo account'), findsOneWidget);
+    expect(find.text('Recupera password'), findsOneWidget);
   });
 }

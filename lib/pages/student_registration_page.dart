@@ -94,7 +94,10 @@ class _StudentRegistrationPageState extends State<StudentRegistrationPage> {
       if (result.accountAccessGuidance) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
-            builder: (_) => RegistrationAccountGuidancePage(email: email),
+            builder: (_) => RegistrationAccountGuidancePage(
+              email: email,
+              discloseExistingAccount: result.discloseExistingAccount,
+            ),
           ),
         );
         return;

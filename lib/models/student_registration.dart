@@ -47,6 +47,7 @@ class StudentRegistrationResult {
     this.session,
     this.pendingEmailConfirmation = false,
     this.accountAccessGuidance = false,
+    this.discloseExistingAccount = false,
     this.pendingEmail,
   });
 
@@ -58,8 +59,12 @@ class StudentRegistrationResult {
   final bool pendingEmailConfirmation;
 
   /// Signup obfuscato / email già in Auth: non è una nuova registrazione.
-  /// UX: accesso + recovery + istruzioni conferma, senza dichiarare invio email.
+  /// UX: accesso + recovery; nessun invio email dichiarato.
   final bool accountAccessGuidance;
+
+  /// Se `accountAccessGuidance`: comunica «email già registrata» in sicurezza.
+  /// `false` = copy anti-enumerazione (path pubblico non verificato).
+  final bool discloseExistingAccount;
   final String? pendingEmail;
 
   factory StudentRegistrationResult.ok(StudentSession session) =>
@@ -72,10 +77,14 @@ class StudentRegistrationResult {
         pendingEmail: email.trim().toLowerCase(),
       );
 
-  factory StudentRegistrationResult.accountAccessGuidance(String email) =>
+  factory StudentRegistrationResult.accountAccessGuidance(
+    String email, {
+    bool discloseExistingAccount = true,
+  }) =>
       StudentRegistrationResult._(
         success: false,
         accountAccessGuidance: true,
+        discloseExistingAccount: discloseExistingAccount,
         pendingEmail: email.trim().toLowerCase(),
       );
 
