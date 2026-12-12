@@ -231,6 +231,28 @@ class RegistrationAccountGuidancePage extends StatelessWidget {
                           height: 1.35,
                         ),
                       ),
+                      const SizedBox(height: 10),
+                      TextButton(
+                        key: const ValueKey('registration-guidance-home'),
+                        onPressed: () {
+                          // Torna alla Welcome (root stack). Nessun submit/email.
+                          Navigator.of(context).popUntil(
+                            (route) => route.isFirst,
+                          );
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppVisual.inkMuted,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          textStyle: textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        child: const Text('← Torna alla pagina iniziale'),
+                      ),
                     ],
                   ),
                 ),

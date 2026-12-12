@@ -26,6 +26,11 @@ void main() {
     expect(find.text('Accedi al tuo account'), findsOneWidget);
     expect(find.text('Recupera password'), findsOneWidget);
     expect(
+      find.byKey(const ValueKey('registration-guidance-home')),
+      findsOneWidget,
+    );
+    expect(find.text('← Torna alla pagina iniziale'), findsOneWidget);
+    expect(
       find.textContaining('Non hai ancora attivato il tuo account?'),
       findsOneWidget,
     );
