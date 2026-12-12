@@ -321,16 +321,67 @@ String? _validateNewPracticeFields({
   return null;
 }
 
+/// Esito dialog nuova pratica: creazione riuscita oppure apertura anagrafica esistente.
+class BackofficeNewPracticeResult {
+  const BackofficeNewPracticeResult.created(this.outcome)
+      : openExistingStudentId = null;
+
+  const BackofficeNewPracticeResult.openExisting(this.openExistingStudentId)
+      : outcome = null;
+
+  final BackofficeNewStudentOutcome? outcome;
+  final StudentId? openExistingStudentId;
+
+  StudentId? get studentIdToOpen =>
+      openExistingStudentId ?? outcome?.profile.id;
+}
+
 /// Dialog staff-safe: crea anagrafica `students` (e opzionalmente `practice_dossiers`)
 /// senza Auth né sessione studente.
-Future<BackofficeNewStudentOutcome?> showBackofficeNewPracticeDialog(
+Future<BackofficeNewPracticeResult?> showBackofficeNewPracticeDialog(
   BuildContext context, {
   required BackofficeRepository repository,
 }) async {
-  return showUpdateProtectedDialog<BackofficeNewStudentOutcome>(
+  return showUpdateProtectedDialog<BackofficeNewPracticeResult>(
     context: context,
     builder: (ctx) => _BackofficeNewPracticeDialogBody(repository: repository),
   );
+}
+
+/// Dialog conflitto email accesso app: messaggio chiaro, niente “email inviata”.
+Future<bool> showStudentAppAccessConflictDialog(
+  BuildContext context, {
+  required String message,
+  StudentId? openableStudentId,
+  String? linkedStudentName,
+}) async {
+  final openLabel = linkedStudentName != null && linkedStudentName.trim().isNotEmpty
+      ? 'Apri anagrafica ($linkedStudentName)'
+      : 'Apri anagrafica esistente';
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Email già presente'),
+      content: SingleChildScrollView(
+        child: Text(
+          '$message\n\nNessuna email di attivazione è stata inviata.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Chiudi'),
+        ),
+        if (openableStudentId != null)
+          FilledButton(
+            key: const ValueKey('app-access-conflict-open-existing'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(openLabel),
+          ),
+      ],
+    ),
+  );
+  return result == true;
 }
 
 class _BackofficeNewPracticeDialogBody extends StatefulWidget {
@@ -865,6 +916,51 @@ class _BackofficeNewPracticeDialogBodyState
       _setFormError(err);
       return;
     }
+    if (_createAppAccess) {
+      try {
+        final pre = await runUpdateProtectedMutation(
+          () => widget.repository.precheckStudentAppAccessEmail(
+            email: _emailAppCtrl.text.trim(),
+          ),
+        );
+        if (!mounted) return;
+        if (!pre.available) {
+          final open = await showStudentAppAccessConflictDialog(
+            context,
+            message: pre.message ??
+                'Questa email non è disponibile per un nuovo accesso app.',
+            openableStudentId: pre.openableStudentId,
+            linkedStudentName: pre.linkedStudentName,
+          );
+          if (!mounted) return;
+          if (open && pre.openableStudentId != null) {
+            Navigator.of(context).pop(
+              BackofficeNewPracticeResult.openExisting(pre.openableStudentId!),
+            );
+            return;
+          }
+          _setFormError(
+            pre.message ??
+                'Email già presente: nessun accesso creato e nessuna email inviata.',
+          );
+          return;
+        }
+      } catch (e) {
+        if (!mounted) return;
+        final detail = e is StateError
+            ? e.message.trim()
+            : e is ArgumentError
+            ? (e.message?.toString().trim() ?? '')
+            : '';
+        _setFormError(
+          detail.isEmpty
+              ? 'Impossibile verificare l’email accesso app. Riprova.'
+              : detail,
+        );
+        return;
+      }
+    }
+
     if (_canAssignRegistryForSubmit &&
         _effectiveRegistryAssignMode == PracticeRegistryAssignMode.manual) {
       final parsed = _parseManualRegistryInput();
@@ -913,7 +1009,7 @@ class _BackofficeNewPracticeDialogBodyState
           phoneCountryIso2: phone.countryIso2,
           email: _emailAppCtrl.text.trim().isEmpty
               ? null
-              : _emailAppCtrl.text.trim(),
+              : _emailAppCtrl.text.trim().toLowerCase(),
           fiscalCode: CodiceFiscale.normalizza(_fiscalCtrl.text),
           birthDate: _birthDate,
           birthPlace: AnagraficaFormat.titleCase(_birthPlaceCtrl.text),
@@ -1011,23 +1107,33 @@ class _BackofficeNewPracticeDialogBodyState
               await showAppAccessCredentialsDialog(context, creds);
             }
           } catch (e) {
-            final detail = e is StateError
+            final conflict =
+                e is StudentAppAccessConflictException ? e : null;
+            final detail = conflict != null
+                ? conflict.message.trim()
+                : e is StateError
                 ? e.message.trim()
                 : e is ArgumentError
                 ? (e.message?.toString().trim() ?? '')
                 : '';
+            final inviteMayHaveBeenSent = conflict != null &&
+                (conflict.emailSent ||
+                    conflict.code ==
+                        StudentAppAccessConflictCode.linkFailedAfterInvite);
             if (mounted) {
+              final base = inviteMayHaveBeenSent
+                  ? 'La pratica è stata salvata. L’invito email potrebbe essere '
+                      'già partito, ma il collegamento anagrafica non è completo. '
+                      'Non ripetere subito né cancellare l’utente Auth: verifica '
+                      'manualmente prima di consegnare le credenziali.'
+                  : 'La pratica è stata salvata, ma l’accesso app non è '
+                      'stato creato e nessuna email di attivazione risulta '
+                      'inviata. Verifica il caso prima di consegnare '
+                      'le credenziali all’allievo.';
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    detail.isEmpty
-                        ? 'La pratica è stata salvata, ma l’accesso app non è '
-                              'stato creato. Verifica il caso prima di consegnare '
-                              'le credenziali all’allievo.'
-                        : 'La pratica è stata salvata, ma l’accesso app non è '
-                              'stato creato. Verifica il caso prima di consegnare '
-                              'le credenziali all’allievo.\n\n'
-                              '$detail',
+                    detail.isEmpty ? base : '$base\n\n$detail',
                   ),
                   behavior: SnackBarBehavior.floating,
                 ),
@@ -1098,7 +1204,7 @@ class _BackofficeNewPracticeDialogBodyState
       }
 
       if (mounted) {
-        Navigator.of(context).pop(outcome);
+        Navigator.of(context).pop(BackofficeNewPracticeResult.created(outcome));
       }
     } catch (e, st) {
       debugPrint('Nuova pratica submit error: $e\n$st');

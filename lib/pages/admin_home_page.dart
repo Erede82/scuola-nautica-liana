@@ -146,15 +146,16 @@ class AdminHomePage extends StatelessWidget {
   }
 
   Future<void> _onNewPracticeFromDashboard(BuildContext context) async {
-    final outcome = await showBackofficeNewPracticeDialog(
+    final result = await showBackofficeNewPracticeDialog(
       context,
       repository: backofficeRepository,
     );
-    if (!context.mounted || outcome == null) return;
+    final openId = result?.studentIdToOpen;
+    if (!context.mounted || openId == null) return;
     _openManagementModule(
       context,
       _ManagementModuleKind.students,
-      initialOpenStudentId: outcome.profile.id,
+      initialOpenStudentId: openId,
     );
   }
 

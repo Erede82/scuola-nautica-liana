@@ -35,8 +35,34 @@ La Edge Function **normalizza** l’email nel body (`trim`, `lowercase`, control
 | Componente | Ruolo |
 |------------|--------|
 | `public.link_student_app_access(p_student_id, p_user_id, p_email)` | RPC `SECURITY DEFINER`: aggiorna `students.user_id`, opz. `students.email`, `auth_user_id` se colonna esiste; inserisce/valida `school_user_roles` con `role = 'student'`. **Eseguibile solo da `service_role`**. |
-| `supabase/functions/create-student-app-access` | Verifica JWT staff (`school_user_roles`). Default `deliveryMode=email_invite` → `inviteUserByEmail` (nessuna password in chiaro). Alternativa `temporary_password` → `createUser` + `temporaryPassword` **solo in risposta HTTP**. Rollback Auth se il link DB fallisce. |
+| `supabase/functions/create-student-app-access` | Verifica JWT staff (`school_user_roles`). `action=precheck` classifica email **senza** write Auth e **senza** `generateLink` (niente side-effect su `recovery_sent_at`). Create: default `email_invite` → `inviteUserByEmail`; alternativa `temporary_password` → `createUser` + password **solo in HTTP**. 409 tipizzati (`EMAIL_LINKED_STUDENT`, `EMAIL_SELF_REGISTERED`, `EMAIL_AUTH_UNLINKED`, …) con `emailSent:false`. **Nessun auto-link** Auth esistente. |
 | `supabase/functions/student-auth-email` | Staff: `resend_activation` / `send_recovery` via GoTrue (`/resend`, `/recover`). Rate limit 60s. Non dichiara inviato se il provider fallisce. |
+
+## GATE K.12B.12 — Email già registrata
+
+### Precheck preventivo (staff)
+
+Il client Flutter chiama `action=precheck` **prima** di creare una nuova anagrafica con «Crea accesso app», e di nuovo lato server al create (TOCTOU).
+
+Codici principali:
+
+| Codice | Significato | UX |
+|--------|-------------|-----|
+| `EMAIL_LINKED_STUDENT` | Auth/anagrafica già collegati | Apri anagrafica esistente; nessuna email inviata |
+| `EMAIL_SELF_REGISTERED` | Privatista già in app | Apri anagrafica; nessuna email inviata |
+| `EMAIL_AUTH_UNLINKED` | Auth orfano | Stop; **niente** auto-link |
+| `EMAIL_ORPHAN_ANAGRAFICA` | Anagrafica con stessa email e `user_id` null | Apri quella scheda; evita duplicato |
+| `EMAIL_STAFF_CONFLICT` | Email di personale scuola | Cambia indirizzo |
+
+### Procedura recupero anagrafica di prova con `user_id` NULL
+
+Niente cancellazioni automatiche. Operazione manuale del titolare / ops:
+
+1. Individuare la riga `students` orfana (email nota, `user_id` null) e l’eventuale Auth esistente (stessa email).
+2. Se l’Auth è **già collegato** ad altra anagrafica: **non** collegare di nuovo; usare/aprire l’anagrafica corretta; l’orfana resta come pratica/test da gestire a mano (flag TEST / archiviazione umana).
+3. Se l’Auth è **non collegato** e si vuole associare all’orfana: solo dopo verifica esplicita, chiamare `link_student_app_access` con service_role (fuori dalla UI create). Non ripetere invite se l’utente Auth esiste già.
+4. Se serve solo collaudo invite: usare un’email **nuova**, non riusata.
+5. Non cancellare utenti Auth né anagrafiche reali; non toccare SMTP/DNS/template per questo caso.
 
 ## Configurazione e deploy (manuale)
 

@@ -144,12 +144,13 @@ class SchoolManagementShellPageState extends State<SchoolManagementShellPage> {
   }
 
   Future<void> _onNewPracticePressed() async {
-    final outcome = await showBackofficeNewPracticeDialog(
+    final result = await showBackofficeNewPracticeDialog(
       context,
       repository: backofficeRepository,
     );
-    if (!mounted || outcome == null) return;
-    await openStudentAfterCreate(outcome.profile.id);
+    final openId = result?.studentIdToOpen;
+    if (!mounted || openId == null) return;
+    await openStudentAfterCreate(openId);
   }
 
   Future<void> _loadProfiles() async {

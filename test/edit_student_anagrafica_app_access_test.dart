@@ -465,9 +465,10 @@ void main() {
     await tester.ensureVisible(btn);
     await tester.pumpAndSettle();
     await tester.tap(btn);
-    await tester.pump(); // start loading; do not settle yet
+    await tester.pump(); // precheck + start create; do not settle yet
     await tester.tap(btn, warnIfMissed: false);
     await tester.pump();
+    expect(spy.precheckCalls, 1);
     expect(spy.createCalls, 1);
 
     // Button should be disabled while in-flight (onPressed null).
@@ -476,6 +477,7 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
+    expect(spy.precheckCalls, 1);
     expect(spy.createCalls, 1);
     expect(find.text('Accesso app creato'), findsOneWidget);
     await tester.tap(find.text('Chiudi'));
@@ -669,6 +671,21 @@ class _FailingAppAccessRepo extends BackofficeRepositoryMock {
 }
 
 class _SlowSpyAppAccessRepo extends _SpyAppAccessRepo {
+  int precheckCalls = 0;
+
+  @override
+  Future<StudentAppAccessEmailPrecheck> precheckStudentAppAccessEmail({
+    required String email,
+    StudentId? studentId,
+  }) async {
+    precheckCalls++;
+    // Precheck istantaneo: il delay resta solo su create (anti double-tap).
+    return StudentAppAccessEmailPrecheck(
+      available: true,
+      email: email.trim().toLowerCase(),
+    );
+  }
+
   @override
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,

@@ -458,7 +458,8 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
     }
     putNonEmpty(insertPayload, 'phone', phone);
     putNonEmpty(insertPayload, 'phone_country_iso2', phoneCountryIso2);
-    putNonEmpty(insertPayload, 'email', email);
+    // Normalizza email in minuscolo (allineata ad Auth / precheck K.12B.12).
+    putNonEmpty(insertPayload, 'email', email?.trim().toLowerCase());
     final normalizedFiscal = fiscalCode == null
         ? null
         : CodiceFiscale.normalizza(fiscalCode);
@@ -624,7 +625,9 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
     );
   }
 
-  String _humanizeAppAccessError(String raw, int status) {
+  String _humanizeAppAccessError(String raw, int status, {String? code}) {
+    final mapped = _messageForAppAccessConflictCode(code);
+    if (mapped != null) return mapped;
     final low = raw.toLowerCase();
     if (status == 429 ||
         low.contains('over_email_send_rate_limit') ||
@@ -637,8 +640,8 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
         low.contains('exists') ||
         low.contains('duplicate') ||
         low.contains('unique')) {
-      return 'Questa email è già registrata per un altro account. '
-          'Usa un’indirizzo diverso o gestisci l’utente da console.';
+      return 'Questa email è già registrata. Nessuna email di attivazione '
+          'è stata inviata. Usa un indirizzo diverso o apri l’anagrafica esistente.';
     }
     if (low.contains('password') &&
         (low.contains('8') ||
@@ -667,25 +670,150 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
     return raw;
   }
 
-  String _parseFunctionExceptionToAppAccessMessage(FunctionException e) {
+  String? _messageForAppAccessConflictCode(String? code) {
+    switch (code) {
+      case StudentAppAccessConflictCode.studentAlreadyLinked:
+        return 'Questa anagrafica ha già un accesso app attivo. '
+            'Nessuna email è stata inviata.';
+      case StudentAppAccessConflictCode.emailLinkedStudent:
+        return 'Questa email è già collegata a un’altra anagrafica. '
+            'Apri quella scheda. Nessuna email di attivazione è stata inviata.';
+      case StudentAppAccessConflictCode.emailSelfRegistered:
+        return 'Questa email appartiene a un privatista già registrato in app. '
+            'Apri quella anagrafica. Nessuna email di attivazione è stata inviata.';
+      case StudentAppAccessConflictCode.emailAuthUnlinked:
+        return 'Esiste già un account Auth con questa email, non collegato. '
+            'Nessun invito inviato e nessun collegamento automatico.';
+      case StudentAppAccessConflictCode.emailStaffConflict:
+        return 'Questa email appartiene a un account staff/scuola. '
+            'Usa un indirizzo diverso per l’allievo.';
+      case StudentAppAccessConflictCode.emailOrphanAnagrafica:
+        return 'Esiste già un’anagrafica con questa email senza accesso app. '
+            'Aprila invece di crearne una duplicata.';
+      case StudentAppAccessConflictCode.emailLookupFailed:
+        return 'Verifica email non disponibile al momento. Riprova tra poco.';
+      case StudentAppAccessConflictCode.linkFailedAfterInvite:
+        return 'L’invito risulta inviato, ma il collegamento anagrafica non è riuscito. '
+            'Non ripetere subito: verifica manualmente.';
+      default:
+        return null;
+    }
+  }
+
+  Map<String, dynamic>? _functionExceptionPayload(FunctionException e) {
     final details = e.details;
     if (details is Map) {
-      final err = details['error'];
-      if (err != null) {
-        return _humanizeAppAccessError(err.toString(), e.status);
-      }
+      return Map<String, dynamic>.from(details);
     }
     if (details is String && details.isNotEmpty) {
       try {
         final decoded = jsonDecode(details);
-        if (decoded is Map && decoded['error'] != null) {
-          return _humanizeAppAccessError(decoded['error'].toString(), e.status);
+        if (decoded is Map) {
+          return Map<String, dynamic>.from(decoded);
         }
-      } catch (_) {
-        return _humanizeAppAccessError(details, e.status);
-      }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Never _throwFromAppAccessFailureMap(Map<String, dynamic> map, int status) {
+    final code = map['code']?.toString();
+    final raw =
+        map['error']?.toString() ?? 'Creazione accesso app non riuscita.';
+    final message = _humanizeAppAccessError(raw, status, code: code);
+    final linked = map['linkedStudentId']?.toString();
+    final orphan = map['orphanStudentId']?.toString();
+    if (code != null &&
+        code.isNotEmpty &&
+        code != 'null' &&
+        (status == 409 ||
+            status == 422 ||
+            status == 503 ||
+            map['available'] == false)) {
+      throw StudentAppAccessConflictException(
+        code: code,
+        message: message,
+        linkedStudentId: (linked != null && linked.isNotEmpty) ? linked : null,
+        orphanStudentId: (orphan != null && orphan.isNotEmpty) ? orphan : null,
+        linkedStudentName: map['linkedStudentName']?.toString(),
+        emailSent: map['emailSent'] == true,
+      );
+    }
+    throw StateError(message);
+  }
+
+  String _parseFunctionExceptionToAppAccessMessage(FunctionException e) {
+    final map = _functionExceptionPayload(e);
+    if (map != null) {
+      final err = map['error']?.toString() ?? '';
+      return _humanizeAppAccessError(
+        err,
+        e.status,
+        code: map['code']?.toString(),
+      );
     }
     return _humanizeAppAccessError('', e.status);
+  }
+
+  @override
+  Future<StudentAppAccessEmailPrecheck> precheckStudentAppAccessEmail({
+    required String email,
+    StudentId? studentId,
+  }) async {
+    final em = email.trim().toLowerCase();
+    if (em.isEmpty || !em.contains('@')) {
+      throw ArgumentError('Email non valida.');
+    }
+    try {
+      final body = <String, dynamic>{
+        'action': 'precheck',
+        'email': em,
+      };
+      if (studentId != null && studentId.trim().isNotEmpty) {
+        body['studentId'] = studentId;
+      }
+      final res = await _client.functions.invoke(
+        'create-student-app-access',
+        body: body,
+      );
+      final data = res.data;
+      if (data is! Map) {
+        throw StateError('Risposta precheck accesso app non valida.');
+      }
+      final map = Map<String, dynamic>.from(data);
+      if (map['available'] == true && map['success'] == true) {
+        return StudentAppAccessEmailPrecheck.fromEdgeJson(
+          map,
+          fallbackEmail: em,
+        );
+      }
+      // 409 nel body anche con status 200 in alcuni client: normalizza.
+      if (map['available'] == false || map['success'] == false) {
+        return StudentAppAccessEmailPrecheck.fromEdgeJson(
+          map,
+          fallbackEmail: em,
+        );
+      }
+      return StudentAppAccessEmailPrecheck.fromEdgeJson(
+        map,
+        fallbackEmail: em,
+      );
+    } on FunctionException catch (e) {
+      final map = _functionExceptionPayload(e);
+      if (map != null) {
+        return StudentAppAccessEmailPrecheck.fromEdgeJson(
+          map,
+          fallbackEmail: em,
+        );
+      }
+      throw StateError(_parseFunctionExceptionToAppAccessMessage(e));
+    } catch (e, st) {
+      if (e is StateError || e is ArgumentError) rethrow;
+      debugPrint('precheckStudentAppAccessEmail: $e\n$st');
+      throw StateError(
+        'Impossibile verificare l’email accesso app. Verifica la rete.',
+      );
+    }
   }
 
   @override
@@ -713,6 +841,7 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
     }
     try {
       final body = <String, dynamic>{
+        'action': 'create',
         'studentId': studentId,
         'email': em,
         'deliveryMode': modeKey,
@@ -731,19 +860,24 @@ class BackofficeRepositorySupabase implements BackofficeRepository {
       }
       final map = Map<String, dynamic>.from(data);
       if (map['success'] != true) {
-        final err =
-            map['error']?.toString() ?? 'Creazione accesso app non riuscita.';
-        throw StateError(_humanizeAppAccessError(err, res.status));
+        _throwFromAppAccessFailureMap(map, res.status);
       }
       if (deliveryMode == StudentAppAccessDeliveryMode.emailInvite &&
           map['emailSent'] != true) {
         throw StateError(
-          'L’invito non risulta inviato dal provider email. Verifica SMTP staging.',
+          'L’invito non risulta inviato dal provider email. '
+          'Nessuna conferma di consegna: non considerare l’account attivato.',
         );
       }
       return StudentAppAccessCredentials.fromEdgeJson(map);
     } on FunctionException catch (e) {
+      final map = _functionExceptionPayload(e);
+      if (map != null) {
+        _throwFromAppAccessFailureMap(map, e.status);
+      }
       throw StateError(_parseFunctionExceptionToAppAccessMessage(e));
+    } on StudentAppAccessConflictException {
+      rethrow;
     } catch (e, st) {
       if (e is StateError || e is ArgumentError) rethrow;
       debugPrint('createStudentAppAccess: $e\n$st');

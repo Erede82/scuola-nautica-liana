@@ -165,6 +165,65 @@ class BackofficeRepositoryMock implements BackofficeRepository {
   }
 
   @override
+  Future<StudentAppAccessEmailPrecheck> precheckStudentAppAccessEmail({
+    required String email,
+    StudentId? studentId,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    final em = email.trim().toLowerCase();
+    if (em.isEmpty || !em.contains('@')) {
+      throw ArgumentError('Email non valida.');
+    }
+    for (final p in _store.profiles) {
+      if (studentId != null && p.id == studentId) continue;
+      final otherEmail = (p.email ?? '').trim().toLowerCase();
+      if (otherEmail.isEmpty || otherEmail != em) continue;
+      final linked = p.linkedAuthUserId != null &&
+          p.linkedAuthUserId!.trim().isNotEmpty;
+      if (linked) {
+        return StudentAppAccessEmailPrecheck(
+          available: false,
+          email: em,
+          code: StudentAppAccessConflictCode.emailLinkedStudent,
+          message:
+              'Questa email è già collegata a un’altra anagrafica. '
+              'Nessuna email di attivazione è stata inviata.',
+          linkedStudentId: p.id,
+          linkedStudentName: '${p.firstName} ${p.lastName}'.trim(),
+          authUserPresent: true,
+        );
+      }
+      return StudentAppAccessEmailPrecheck(
+        available: false,
+        email: em,
+        code: StudentAppAccessConflictCode.emailOrphanAnagrafica,
+        message:
+            'Esiste già un’anagrafica con questa email senza accesso app.',
+        orphanStudentId: p.id,
+        linkedStudentId: p.id,
+        linkedStudentName: '${p.firstName} ${p.lastName}'.trim(),
+      );
+    }
+    if (studentId != null) {
+      final i = _store.profiles.indexWhere((p) => p.id == studentId);
+      if (i >= 0) {
+        final existing = _store.profiles[i];
+        if (existing.linkedAuthUserId != null &&
+            existing.linkedAuthUserId!.trim().isNotEmpty) {
+          return StudentAppAccessEmailPrecheck(
+            available: false,
+            email: em,
+            code: StudentAppAccessConflictCode.studentAlreadyLinked,
+            message: 'Questa anagrafica ha già un accesso app attivo.',
+            linkedStudentId: existing.id,
+          );
+        }
+      }
+    }
+    return StudentAppAccessEmailPrecheck(available: true, email: em);
+  }
+
+  @override
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,
@@ -185,12 +244,32 @@ class BackofficeRepositoryMock implements BackofficeRepository {
         );
       }
     }
+    final pre = await precheckStudentAppAccessEmail(
+      email: em,
+      studentId: studentId,
+    );
+    if (!pre.available) {
+      throw StudentAppAccessConflictException(
+        code: pre.code ?? StudentAppAccessConflictCode.emailLinkedStudent,
+        message: pre.message ??
+            'Email non disponibile per nuovo accesso app.',
+        linkedStudentId: pre.linkedStudentId,
+        orphanStudentId: pre.orphanStudentId,
+        linkedStudentName: pre.linkedStudentName,
+        emailSent: false,
+      );
+    }
     final i = _store.profiles.indexWhere((p) => p.id == studentId);
     if (i >= 0) {
       final existing = _store.profiles[i];
       if (existing.linkedAuthUserId != null &&
           existing.linkedAuthUserId!.trim().isNotEmpty) {
-        throw StateError('Questa anagrafica ha già un accesso app attivo.');
+        throw StudentAppAccessConflictException(
+          code: StudentAppAccessConflictCode.studentAlreadyLinked,
+          message: 'Questa anagrafica ha già un accesso app attivo.',
+          linkedStudentId: existing.id,
+          emailSent: false,
+        );
       }
     }
     const userId = '00000000-0000-4000-8000-00000000c001';

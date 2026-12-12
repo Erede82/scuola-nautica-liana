@@ -111,11 +111,21 @@ abstract class BackofficeRepository {
     String? reason,
   });
 
+  /// Precheck email per accesso app (staff-only). Nessun invio email, nessun Auth write.
+  ///
+  /// [studentId] opzionale: omesso nella nuova pratica prima dell’INSERT anagrafica.
+  Future<StudentAppAccessEmailPrecheck> precheckStudentAppAccessEmail({
+    required String email,
+    StudentId? studentId,
+  });
+
   /// Crea utente Auth lato server (Edge Function) e collega `students.user_id` via RPC.
   ///
   /// Default: [StudentAppAccessDeliveryMode.emailInvite] (nessuna password in chiaro).
   /// Con [StudentAppAccessDeliveryMode.temporaryPassword] la password resta solo
   /// in memoria HTTP; non viene mai inviata via email.
+  ///
+  /// Su conflitto email lancia [StudentAppAccessConflictException] (mai “email inviata”).
   Future<StudentAppAccessCredentials> createStudentAppAccess({
     required StudentId studentId,
     required String email,

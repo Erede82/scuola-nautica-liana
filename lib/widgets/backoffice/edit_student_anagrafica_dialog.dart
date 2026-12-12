@@ -13,7 +13,7 @@ import '../../theme/app_visual_tokens.dart';
 import '../../utils/app_access_password_generator.dart';
 import '../international_phone_field.dart';
 import 'backoffice_new_practice_dialog.dart'
-    show showAppAccessCredentialsDialog;
+    show showAppAccessCredentialsDialog, showStudentAppAccessConflictDialog;
 
 /// Dialog Modifica anagrafica (ALLIEVI.P1A) dalla Scheda 360.
 ///
@@ -262,6 +262,31 @@ class _EditStudentAnagraficaDialogState
     });
 
     try {
+      final pre = await runUpdateProtectedMutation(
+        () => widget.repository.precheckStudentAppAccessEmail(
+          email: _appEmailCtrl.text.trim(),
+          studentId: widget.profile.id,
+        ),
+      );
+      if (!mounted) return;
+      if (!pre.available) {
+        setState(() => _creatingAccess = false);
+        // Messaggio chiaro sulla scheda corrente; apertura cross-anagrafica
+        // avviene dal flusso «Nuova pratica» (precheck preventivo).
+        await showStudentAppAccessConflictDialog(
+          context,
+          message: pre.message ??
+              'Questa email non è disponibile per un nuovo accesso app.',
+          linkedStudentName: pre.linkedStudentName,
+        );
+        if (!mounted) return;
+        setState(() {
+          _error = pre.message ??
+              'Email già presente: nessun accesso creato e nessuna email inviata.';
+        });
+        return;
+      }
+
       final creds = await runUpdateProtectedMutation(
         () => widget.repository.createStudentAppAccess(
           studentId: widget.profile.id,
@@ -285,7 +310,9 @@ class _EditStudentAnagraficaDialogState
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      final detail = e is StateError
+      final detail = e is StudentAppAccessConflictException
+          ? e.message.trim()
+          : e is StateError
           ? e.message.trim()
           : e is ArgumentError
           ? (e.message?.toString().trim() ?? '')
@@ -293,7 +320,7 @@ class _EditStudentAnagraficaDialogState
       setState(() {
         _creatingAccess = false;
         _error = detail.isEmpty
-            ? 'Impossibile creare l’accesso app. Riprova tra poco.'
+            ? 'Impossibile creare l’accesso app. Nessuna email inviata. Riprova tra poco.'
             : detail;
       });
     }

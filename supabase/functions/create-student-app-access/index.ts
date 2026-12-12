@@ -1,4 +1,4 @@
-// create-student-app-access — GATE K.12B.4
+// create-student-app-access — GATE K.12B.4 / K.12B.12
 // Deploy: supabase functions deploy create-student-app-access --no-verify-jwt
 // Dettagli: docs/STUDENT_APP_ACCESS_BACKOFFICE.md
 
@@ -14,6 +14,8 @@ const corsHeaders: Record<string, string> = {
 type DeliveryMode = "email_invite" | "temporary_password";
 
 type Body = {
+  /** Default create. `precheck` = solo classificazione email, nessun Auth write. */
+  action?: "create" | "precheck";
   studentId?: string;
   email?: string;
   password?: string;
@@ -23,7 +25,23 @@ type Body = {
   redirectTo?: string;
 };
 
+type ConflictCode =
+  | "STUDENT_ALREADY_LINKED"
+  | "EMAIL_LINKED_STUDENT"
+  | "EMAIL_SELF_REGISTERED"
+  | "EMAIL_AUTH_UNLINKED"
+  | "EMAIL_STAFF_CONFLICT"
+  | "EMAIL_ORPHAN_ANAGRAFICA"
+  | "EMAIL_LOOKUP_FAILED"
+  | "LINK_FAILED_AFTER_INVITE";
+
 const STAFF_ROLES = new Set(["school_admin", "staff", "admin"]);
+const STAFF_CONFLICT_ROLES = new Set([
+  "school_admin",
+  "staff",
+  "admin",
+  "instructor",
+]);
 
 function jsonResponse(
   body: Record<string, unknown>,
@@ -33,6 +51,25 @@ function jsonResponse(
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+function conflictResponse(
+  code: ConflictCode,
+  error: string,
+  extra: Record<string, unknown> = {},
+  status = 409,
+): Response {
+  return jsonResponse(
+    {
+      success: false,
+      available: false,
+      code,
+      error,
+      emailSent: false,
+      ...extra,
+    },
+    status,
+  );
 }
 
 function generateTemporaryPassword(): string {
@@ -61,32 +98,330 @@ function normalizeDeliveryMode(raw: unknown): DeliveryMode {
   return "email_invite";
 }
 
+type AuthUserHit = {
+  id: string;
+  email: string | null;
+  invitedAt: string | null;
+  emailConfirmedAt: string | null;
+};
 
-async function findAuthUserIdByEmail(
+/**
+ * Lookup Auth per email senza side-effect su recovery_sent_at.
+ * Usa Admin API filter + match esatto. Non usare generateLink(recovery).
+ */
+async function findAuthUserByEmail(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  email: string,
+): Promise<{ user: AuthUserHit | null; lookupFailed: boolean }> {
+  const url =
+    `${supabaseUrl}/auth/v1/admin/users?page=1&per_page=200&filter=${
+      encodeURIComponent(email)
+    }`;
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
+      },
+    });
+    if (!res.ok) {
+      console.error("findAuthUserByEmail status:", res.status);
+      return { user: null, lookupFailed: true };
+    }
+    const body = await res.json();
+    const users = Array.isArray(body?.users)
+      ? body.users
+      : Array.isArray(body)
+      ? body
+      : [];
+    for (const u of users) {
+      const em = typeof u?.email === "string" ? u.email.trim().toLowerCase() : "";
+      if (em === email && typeof u?.id === "string" && u.id.length > 0) {
+        return {
+          user: {
+            id: u.id,
+            email: em,
+            invitedAt: typeof u.invited_at === "string" ? u.invited_at : null,
+            emailConfirmedAt:
+              typeof u.email_confirmed_at === "string"
+                ? u.email_confirmed_at
+                : null,
+          },
+          lookupFailed: false,
+        };
+      }
+    }
+    return { user: null, lookupFailed: false };
+  } catch (e) {
+    console.error("findAuthUserByEmail:", e);
+    return { user: null, lookupFailed: true };
+  }
+}
+
+type LinkedStudentRow = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  user_id: string | null;
+  auth_user_id: string | null;
+  email: string | null;
+  registration_status: string | null;
+  onboarding_status: string | null;
+};
+
+async function findStudentsLinkedToAuthUser(
+  // deno-lint-ignore no-explicit-any
+  supabaseAdmin: any,
+  userId: string,
+): Promise<LinkedStudentRow[]> {
+  const { data, error } = await supabaseAdmin
+    .from("students")
+    .select(
+      "id, first_name, last_name, user_id, auth_user_id, email, registration_status, onboarding_status",
+    )
+    .or(`user_id.eq.${userId},auth_user_id.eq.${userId}`)
+    .limit(5);
+  if (error) {
+    console.error("findStudentsLinkedToAuthUser:", error);
+    throw new Error("student_link_lookup_failed");
+  }
+  return Array.isArray(data) ? data as LinkedStudentRow[] : [];
+}
+
+async function findStudentsByEmail(
   // deno-lint-ignore no-explicit-any
   supabaseAdmin: any,
   email: string,
-): Promise<string | null> {
-  // generateLink recovery non invia email; fallisce se l'utente non esiste.
-  const { data, error } = await supabaseAdmin.auth.admin.generateLink({
-    type: "recovery",
-    email,
-  });
+  excludeStudentId?: string,
+): Promise<LinkedStudentRow[]> {
+  // Case-insensitive: students.email può non essere lowercased in INSERT anagrafica.
+  const { data, error } = await supabaseAdmin
+    .from("students")
+    .select(
+      "id, first_name, last_name, user_id, auth_user_id, email, registration_status, onboarding_status",
+    )
+    .ilike("email", email)
+    .limit(10);
   if (error) {
-    const msg = (error.message ?? "").toLowerCase();
-    if (
-      msg.includes("not found") ||
-      msg.includes("unable to find") ||
-      msg.includes("user not found")
-    ) {
-      return null;
-    }
-    // Errore ambiguo: non bloccare la creazione (invite/create faranno da gate).
-    console.error("findAuthUserIdByEmail generateLink:", error);
-    return null;
+    console.error("findStudentsByEmail:", error);
+    throw new Error("student_email_lookup_failed");
   }
-  const id = data?.user?.id;
-  return typeof id === "string" && id.length > 0 ? id : null;
+  const rows = (Array.isArray(data) ? data as LinkedStudentRow[] : []).filter(
+    (r) => (r.email ?? "").trim().toLowerCase() === email,
+  );
+  if (!excludeStudentId) return rows;
+  return rows.filter((r) => r.id !== excludeStudentId);
+}
+
+async function findRoleForAuthUser(
+  // deno-lint-ignore no-explicit-any
+  supabaseAdmin: any,
+  userId: string,
+): Promise<{ role: string | null; studentId: string | null }> {
+  const { data, error } = await supabaseAdmin
+    .from("school_user_roles")
+    .select("role, student_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("findRoleForAuthUser:", error);
+    throw new Error("role_lookup_failed");
+  }
+  return {
+    role: typeof data?.role === "string" ? data.role : null,
+    studentId: typeof data?.student_id === "string" ? data.student_id : null,
+  };
+}
+
+function displayName(row: LinkedStudentRow): string {
+  const n = `${row.first_name ?? ""} ${row.last_name ?? ""}`.trim();
+  return n.length > 0 ? n : row.id;
+}
+
+function isLikelySelfRegistered(
+  auth: AuthUserHit,
+  student: LinkedStudentRow,
+): boolean {
+  // Privatista: signUp autonomo → di solito senza invited_at.
+  if (auth.invitedAt) return false;
+  const reg = (student.registration_status ?? "").toLowerCase();
+  const onb = (student.onboarding_status ?? "").toLowerCase();
+  if (reg.includes("pending") || onb.includes("pending")) return true;
+  return auth.emailConfirmedAt != null;
+}
+
+type EmailClassification = {
+  available: boolean;
+  code?: ConflictCode;
+  error?: string;
+  authUserId?: string;
+  linkedStudentId?: string;
+  orphanStudentId?: string;
+  role?: string;
+  linkedStudentName?: string;
+};
+
+async function classifyEmailForAppAccess(
+  // deno-lint-ignore no-explicit-any
+  supabaseAdmin: any,
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  email: string,
+  targetStudentId: string | undefined,
+  targetAlreadyLinked: boolean,
+): Promise<EmailClassification> {
+  if (targetAlreadyLinked) {
+    return {
+      available: false,
+      code: "STUDENT_ALREADY_LINKED",
+      error: "Questa anagrafica ha già un accesso app attivo.",
+    };
+  }
+
+  const { user: authUser, lookupFailed } = await findAuthUserByEmail(
+    supabaseUrl,
+    serviceRoleKey,
+    email,
+  );
+  if (lookupFailed) {
+    return {
+      available: false,
+      code: "EMAIL_LOOKUP_FAILED",
+      error:
+        "Verifica email non disponibile al momento. Riprova tra poco senza creare un nuovo accesso.",
+    };
+  }
+
+  let emailPeers: LinkedStudentRow[] = [];
+  try {
+    emailPeers = await findStudentsByEmail(
+      supabaseAdmin,
+      email,
+      targetStudentId,
+    );
+  } catch {
+    return {
+      available: false,
+      code: "EMAIL_LOOKUP_FAILED",
+      error:
+        "Verifica anagrafica non disponibile al momento. Riprova tra poco.",
+    };
+  }
+
+  const orphanPeer = emailPeers.find((r) => {
+    const uid =
+      (typeof r.user_id === "string" && r.user_id.trim()) ||
+      (typeof r.auth_user_id === "string" && r.auth_user_id.trim()) ||
+      "";
+    return !uid;
+  });
+  const linkedPeer = emailPeers.find((r) => {
+    const uid =
+      (typeof r.user_id === "string" && r.user_id.trim()) ||
+      (typeof r.auth_user_id === "string" && r.auth_user_id.trim()) ||
+      "";
+    return !!uid;
+  });
+
+  if (!authUser) {
+    if (linkedPeer) {
+      return {
+        available: false,
+        code: "EMAIL_LINKED_STUDENT",
+        error:
+          `Questa email risulta già sull’anagrafica di ${displayName(linkedPeer)}. ` +
+          "Apri quella scheda invece di crearne una nuova.",
+        linkedStudentId: linkedPeer.id,
+        linkedStudentName: displayName(linkedPeer),
+      };
+    }
+    if (orphanPeer) {
+      return {
+        available: false,
+        code: "EMAIL_ORPHAN_ANAGRAFICA",
+        error:
+          `Esiste già un’anagrafica con questa email (${displayName(orphanPeer)}) ` +
+          "senza accesso app collegato. Aprila invece di crearne una duplicata.",
+        orphanStudentId: orphanPeer.id,
+        linkedStudentId: orphanPeer.id,
+        linkedStudentName: displayName(orphanPeer),
+      };
+    }
+    return { available: true };
+  }
+
+  let roleInfo: { role: string | null; studentId: string | null };
+  let linkedRows: LinkedStudentRow[];
+  try {
+    roleInfo = await findRoleForAuthUser(supabaseAdmin, authUser.id);
+    linkedRows = await findStudentsLinkedToAuthUser(supabaseAdmin, authUser.id);
+  } catch {
+    return {
+      available: false,
+      code: "EMAIL_LOOKUP_FAILED",
+      error:
+        "Verifica account non disponibile al momento. Riprova tra poco.",
+      authUserId: authUser.id,
+    };
+  }
+
+  if (roleInfo.role && STAFF_CONFLICT_ROLES.has(roleInfo.role)) {
+    return {
+      available: false,
+      code: "EMAIL_STAFF_CONFLICT",
+      error:
+        "Questa email appartiene a un account staff/scuola. " +
+        "Usa un indirizzo diverso per l’allievo.",
+      authUserId: authUser.id,
+      role: roleInfo.role,
+    };
+  }
+
+  const linked =
+    linkedRows.find((r) => r.id !== targetStudentId) ?? linkedRows[0];
+  if (linked && linked.id !== targetStudentId) {
+    const selfReg = isLikelySelfRegistered(authUser, linked);
+    return {
+      available: false,
+      code: selfReg ? "EMAIL_SELF_REGISTERED" : "EMAIL_LINKED_STUDENT",
+      error: selfReg
+        ? `Questa email è di un privatista già registrato in app (${displayName(linked)}). ` +
+          "Apri quella anagrafica: non creare un secondo account e non inviamo una nuova email."
+        : `Questa email è già collegata all’anagrafica di ${displayName(linked)}. ` +
+          "Apri quella scheda. Nessuna email di attivazione è stata inviata.",
+      authUserId: authUser.id,
+      linkedStudentId: linked.id,
+      linkedStudentName: displayName(linked),
+      role: roleInfo.role ?? "student",
+    };
+  }
+
+  if (linked && targetStudentId && linked.id === targetStudentId) {
+    return {
+      available: false,
+      code: "STUDENT_ALREADY_LINKED",
+      error: "Questa anagrafica ha già un accesso app attivo.",
+      authUserId: authUser.id,
+      linkedStudentId: linked.id,
+      role: roleInfo.role ?? undefined,
+    };
+  }
+
+  // Auth presente, nessuna anagrafica collegata (né target).
+  return {
+    available: false,
+    code: "EMAIL_AUTH_UNLINKED",
+    error:
+      "Esiste già un account Auth con questa email, non collegato ad alcuna anagrafica. " +
+      "Non viene creato un invito né un collegamento automatico. " +
+      "Usa un’altra email oppure procedi con associazione manuale verificata.",
+    authUserId: authUser.id,
+    role: roleInfo.role ?? undefined,
+    orphanStudentId: orphanPeer?.id,
+    linkedStudentId: orphanPeer?.id,
+    linkedStudentName: orphanPeer ? displayName(orphanPeer) : undefined,
+  };
 }
 
 async function studentLinkedToAuthUser(
@@ -171,12 +506,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResponse({ success: false, error: "Invalid JSON body" }, 400);
   }
 
+  const action = body.action === "precheck" ? "precheck" : "create";
   const studentId = body.studentId?.trim();
   const emailNormalized = normalizeEmailInput(body.email);
   const deliveryMode = normalizeDeliveryMode(body.deliveryMode);
   const redirectTo = sanitizePasswordSetupRedirect(body.redirectTo);
 
-  if (!studentId) {
+  // Precheck può omettere studentId (nuova pratica, prima dell’INSERT).
+  if (action === "create" && !studentId) {
     return jsonResponse({ success: false, error: "studentId is required" }, 400);
   }
   if (!emailNormalized) {
@@ -193,49 +530,79 @@ Deno.serve(async (req: Request): Promise<Response> => {
     },
   });
 
-  // Anti-duplicato anagrafica: già collegata → stop.
-  const { data: studentRow, error: studentErr } = await supabaseAdmin
-    .from("students")
-    .select("id, user_id, auth_user_id, email")
-    .eq("id", studentId)
-    .maybeSingle();
+  let targetAlreadyLinked = false;
+  if (studentId) {
+    const { data: studentRow, error: studentErr } = await supabaseAdmin
+      .from("students")
+      .select("id, user_id, auth_user_id, email")
+      .eq("id", studentId)
+      .maybeSingle();
 
-  if (studentErr) {
-    console.error("students lookup:", studentErr);
-    return jsonResponse({ success: false, error: "Student lookup failed" }, 500);
-  }
-  if (!studentRow) {
-    return jsonResponse({ success: false, error: "Student not found" }, 404);
-  }
-  const linkedId =
-    (typeof studentRow.user_id === "string" && studentRow.user_id.trim()) ||
-    (typeof studentRow.auth_user_id === "string" &&
-      studentRow.auth_user_id.trim()) ||
-    "";
-  if (linkedId) {
-    return jsonResponse(
-      {
-        success: false,
-        error: "Questa anagrafica ha già un accesso app attivo.",
-      },
-      409,
-    );
+    if (studentErr) {
+      console.error("students lookup:", studentErr);
+      return jsonResponse(
+        { success: false, error: "Student lookup failed" },
+        500,
+      );
+    }
+    if (!studentRow) {
+      return jsonResponse({ success: false, error: "Student not found" }, 404);
+    }
+    const linkedId =
+      (typeof studentRow.user_id === "string" && studentRow.user_id.trim()) ||
+      (typeof studentRow.auth_user_id === "string" &&
+        studentRow.auth_user_id.trim()) ||
+      "";
+    targetAlreadyLinked = !!linkedId;
   }
 
-  // Anti-duplicato Auth: email già registrata → stop senza delete/unlink collaterali.
-  const existingAuth = await findAuthUserIdByEmail(
+  const classification = await classifyEmailForAppAccess(
     supabaseAdmin,
+    supabaseUrl,
+    serviceRoleKey,
     emailNormalized,
+    studentId,
+    targetAlreadyLinked,
   );
-  if (existingAuth) {
-    return jsonResponse(
+
+  if (action === "precheck") {
+    if (!classification.available) {
+      return conflictResponse(
+        classification.code ?? "EMAIL_LOOKUP_FAILED",
+        classification.error ?? "Email non disponibile per nuovo accesso app.",
+        {
+          authUserId: classification.authUserId ?? null,
+          linkedStudentId: classification.linkedStudentId ?? null,
+          orphanStudentId: classification.orphanStudentId ?? null,
+          linkedStudentName: classification.linkedStudentName ?? null,
+          role: classification.role ?? null,
+          email: emailNormalized,
+        },
+      );
+    }
+    return jsonResponse({
+      success: true,
+      available: true,
+      emailSent: false,
+      email: emailNormalized,
+      code: null,
+    });
+  }
+
+  // Create: riesegue classificazione (TOCTOU). Nessun auto-link Auth esistente.
+  if (!classification.available) {
+    return conflictResponse(
+      classification.code ?? "EMAIL_LOOKUP_FAILED",
+      classification.error ?? "Email non disponibile per nuovo accesso app.",
       {
-        success: false,
-        error:
-          "Questa email è già registrata per un altro account. Usa un indirizzo diverso.",
-        emailSent: false,
+        authUserId: classification.authUserId ?? null,
+        linkedStudentId: classification.linkedStudentId ?? null,
+        orphanStudentId: classification.orphanStudentId ?? null,
+        linkedStudentName: classification.linkedStudentName ?? null,
+        role: classification.role ?? null,
+        email: emailNormalized,
       },
-      409,
+      classification.code === "EMAIL_LOOKUP_FAILED" ? 503 : 409,
     );
   }
 
@@ -243,6 +610,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   let temporaryPassword: string | undefined;
   let emailSent = false;
   let createdInThisRequest = false;
+  let invitedInThisRequest = false;
 
   if (deliveryMode === "email_invite") {
     const { data: invited, error: inviteError } = await supabaseAdmin.auth.admin
@@ -252,13 +620,29 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     if (inviteError || !invited?.user?.id) {
       console.error("admin.inviteUserByEmail:", inviteError);
+      const msg = (inviteError?.message ?? "").toLowerCase();
+      if (
+        msg.includes("already") ||
+        msg.includes("registered") ||
+        msg.includes("exists")
+      ) {
+        // Race: Auth creato tra precheck e invite.
+        return conflictResponse(
+          "EMAIL_AUTH_UNLINKED",
+          "Questa email risulta già registrata in Auth (conflitto concorrente). " +
+            "Nessuna email di attivazione è stata inviata da questa operazione. " +
+            "Non colleghiamo automaticamente l’account.",
+          { email: emailNormalized },
+        );
+      }
       return jsonResponse(
         {
           success: false,
           error:
             inviteError?.message ??
-            "Invito non inviato (email già esistente o SMTP non configurato)",
+            "Invito non inviato (errore provider o configurazione)",
           emailSent: false,
+          code: "INVITE_FAILED",
         },
         400,
       );
@@ -266,6 +650,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     newUserId = invited.user.id;
     createdInThisRequest = true;
+    invitedInThisRequest = true;
     emailSent = true;
   } else {
     temporaryPassword =
@@ -282,6 +667,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     if (createError || !created?.user?.id) {
       console.error("admin.createUser:", createError);
+      const msg = (createError?.message ?? "").toLowerCase();
+      if (
+        msg.includes("already") ||
+        msg.includes("registered") ||
+        msg.includes("exists")
+      ) {
+        return conflictResponse(
+          "EMAIL_AUTH_UNLINKED",
+          "Questa email risulta già registrata in Auth (conflitto concorrente). " +
+            "Nessuna password temporanea è stata creata. " +
+            "Non colleghiamo automaticamente l’account.",
+          { email: emailNormalized },
+        );
+      }
       return jsonResponse(
         {
           success: false,
@@ -309,7 +708,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (linkError) {
     console.error("link_student_app_access:", linkError);
-    // Rollback Auth solo se creato ora e non già collegato altrove.
+    // Invite già partito: non delete silenzioso e non mentire su emailSent.
+    if (invitedInThisRequest) {
+      return conflictResponse(
+        "LINK_FAILED_AFTER_INVITE",
+        "L’invito email risulta inviato, ma il collegamento all’anagrafica non è riuscito. " +
+          "Non cancellare l’utente Auth: verifica manualmente prima di riprovare.",
+        {
+          authUserId: newUserId,
+          email: emailNormalized,
+          emailSent: true,
+          detail: linkError.message ?? null,
+        },
+        422,
+      );
+    }
+    // temporary_password: rollback Auth solo se creato ora e non già collegato.
     if (createdInThisRequest) {
       const stillLinked = await studentLinkedToAuthUser(
         supabaseAdmin,
@@ -328,6 +742,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         success: false,
         error: linkError.message ?? "Database link failed; auth user rolled back",
         emailSent: false,
+        code: "LINK_FAILED",
       },
       422,
     );
@@ -335,6 +750,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const response: Record<string, unknown> = {
     success: true,
+    available: true,
     studentId,
     userId: newUserId,
     email: emailNormalized,

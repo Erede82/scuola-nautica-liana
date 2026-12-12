@@ -26,4 +26,5 @@ export 'student_admin_aggregate.dart';
 export 'student_list_account_filter.dart';
 export 'student_profile.dart';
 export 'student_app_access_credentials.dart';
+export 'student_app_access_email_precheck.dart';
 export 'student_study_progress.dart';
