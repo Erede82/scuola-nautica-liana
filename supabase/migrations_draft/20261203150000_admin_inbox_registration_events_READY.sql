@@ -78,8 +78,11 @@ BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'not_authenticated';
   END IF;
-  -- Session kill PC. Non altera la logica didattica.
-  PERFORM public.device_login_require_access();
+  -- Session kill PC solo se la funzione esiste. Una PERFORM statica
+  -- rompe ogni registrazione (42883) finché i draft 20261127 non sono applicati.
+  IF to_regprocedure('public.device_login_require_access()') IS NOT NULL THEN
+    EXECUTE 'SELECT public.device_login_require_access()';
+  END IF;
 
   SELECT EXISTS (
     SELECT 1
