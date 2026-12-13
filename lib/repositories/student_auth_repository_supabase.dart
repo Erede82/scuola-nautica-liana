@@ -560,6 +560,18 @@ class StudentAuthRepositorySupabase implements StudentAuthRepository {
       )) {
         return StudentEmailWriteError.publicUserMessage;
       }
+      if (m.contains('invalid_name')) {
+        return 'Nome e cognome sono obbligatori.';
+      }
+      if (m.contains('email_mismatch') || m.contains('invalid_email')) {
+        return 'Email non valida o non corrispondente all’account.';
+      }
+      if (m.contains('invalid_phone_e164_required') ||
+          m.contains('phone_country_mismatch') ||
+          m.contains('invalid_phone_country_iso2') ||
+          m.contains('invalid_phone')) {
+        return 'Cellulare non valido. Usa il formato internazionale con prefisso.';
+      }
       if (m.contains('invalid_enrolled')) {
         return 'Percorso di iscrizione non valido.';
       }
