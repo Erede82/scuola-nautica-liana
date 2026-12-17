@@ -24,6 +24,10 @@ abstract final class SupabaseConfig {
   static bool get isConfigured =>
       _url.trim().isNotEmpty && _anonKey.trim().isNotEmpty;
 
+  /// Sessione già presente dopo [initialize]. Falso se il client non è configurato.
+  static bool get hasAuthSession =>
+      isConfigured && Supabase.instance.client.auth.currentSession != null;
+
   /// URL progetto (client anon / Edge Functions). Mai service_role.
   static String get url => _url.trim();
 
@@ -93,11 +97,16 @@ abstract final class SupabaseConfig {
   }
 
   static String extraCheckoutSuccessUrl(String productId) =>
-      _extraCheckoutReturnUri(status: 'success', productId: productId)
-          .toString();
+      _extraCheckoutReturnUri(
+        status: 'success',
+        productId: productId,
+      ).toString();
 
   static String extraCheckoutCancelUrl(String productId) =>
-      _extraCheckoutReturnUri(status: 'cancel', productId: productId).toString();
+      _extraCheckoutReturnUri(
+        status: 'cancel',
+        productId: productId,
+      ).toString();
 
   /// Costruisce success/cancel URL non-web da origin + productId.
   @visibleForTesting
@@ -139,9 +148,6 @@ abstract final class SupabaseConfig {
   /// Inizializza il client. No-op se non configurato.
   static Future<void> initialize() async {
     if (!isConfigured) return;
-    await Supabase.initialize(
-      url: _url.trim(),
-      anonKey: _anonKey.trim(),
-    );
+    await Supabase.initialize(url: _url.trim(), anonKey: _anonKey.trim());
   }
 }

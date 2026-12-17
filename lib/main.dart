@@ -25,7 +25,7 @@ Future<void> main() async {
   StartupDiagnostics.log('SUPABASE_INIT start');
   await SupabaseConfig.initialize();
   StartupDiagnostics.log('SUPABASE_INIT complete');
-  primePasswordSetupFromBrowserUri();
+  primePasswordSetupFromBrowserUri(hasSession: SupabaseConfig.hasAuthSession);
   if (kDebugMode) {
     debugPrint(
       '[ScuolaNauticaLiana] SupabaseConfig.isConfigured='

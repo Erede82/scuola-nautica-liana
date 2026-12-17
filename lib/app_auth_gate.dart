@@ -28,10 +28,7 @@ import 'widgets/welcome_asset_hints.dart';
 /// Root dell’app: Welcome se non autenticato, altrimenti Home o Admin.
 /// Dopo login/registrazione le pagine fanno solo `Navigator.pop` e questo widget si aggiorna.
 class AppAuthGate extends StatefulWidget {
-  const AppAuthGate({
-    super.key,
-    @visibleForTesting this.heroWarmupOverride,
-  });
+  const AppAuthGate({super.key, @visibleForTesting this.heroWarmupOverride});
 
   /// FRONT.8 test hook: bypassa [precacheImage] (fake-async / VM).
   @visibleForTesting
@@ -133,7 +130,7 @@ class _AppAuthGateState extends State<AppAuthGate> {
     final search = loc.search.isNotEmpty
         ? loc.search
         : (Uri.base.hasQuery ? '?${Uri.base.query}' : '');
-    return uriIndicatesPasswordSetup(hash: hash, search: search);
+    return uriIndicatesFreshPasswordSetup(hash: hash, search: search);
   }
 
   void _schedulePasswordSetupRoute() {
@@ -269,10 +266,9 @@ class _AppAuthGateState extends State<AppAuthGate> {
           ? loc.search
           : (Uri.base.hasQuery ? '?${Uri.base.query}' : '');
       final pending = peekPasswordSetupPendingFlag();
-      final incomplete = uriHasIncompletePasswordSetupLink(
-            hash: hash,
-            search: search,
-          ) ||
+      final incomplete =
+          passwordSetupIncompleteHint ||
+          uriHasIncompletePasswordSetupLink(hash: hash, search: search) ||
           (pending && !hasAuthSessionPayload(hash: hash, search: search));
       if (incomplete) {
         consumePasswordSetupPendingFlag();
@@ -332,10 +328,7 @@ class _AppAuthGateState extends State<AppAuthGate> {
             SizedBox(height: 16),
             Text(
               'Ripristino accesso…',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
             SizedBox(height: 6),
             Text(
