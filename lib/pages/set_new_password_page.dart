@@ -5,6 +5,7 @@ import '../constants/app_branding.dart';
 import '../repositories/student_auth_registry.dart';
 import '../services/auth_flow_state.dart';
 import '../services/auth_logout_navigation.dart';
+import '../services/auth_password_setup.dart';
 import '../services/html_splash_lifecycle.dart';
 import '../theme/app_visual_tokens.dart';
 
@@ -66,8 +67,8 @@ class _SetNewPasswordPageState extends State<SetNewPasswordPage> {
           behavior: SnackBarBehavior.floating,
         ),
       );
+      completePasswordSetup();
       await signOutAndReturnToWelcome();
-      passwordRecoveryInProgress.value = false;
       appRootNavigatorKey.currentState?.pushNamed('/login');
     } finally {
       if (mounted) setState(() => _loading = false);
